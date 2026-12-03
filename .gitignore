@@ -34,3 +34,6 @@ Thumbs.db
 sysinfo.txt
 crashlytics-build.properties
 mono_crash.*
+
+# Agent scratch (outside Assets)
+/AgentScripts/
