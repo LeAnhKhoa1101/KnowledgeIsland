@@ -1,187 +1,476 @@
-using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.EventSystems;
+using System;
 using System.Collections;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace KnowledgeIsland
 {
-    // First playable step: five questions, retry feedback, and bridge progress.
-    public sealed class ForestBridgeScreen : MonoBehaviour
+    // Entry point of the game (the only component in Assets/Scenes/ForestBridge.unity).
+    // Builds the whole UI at runtime. Split into partial files:
+    //   ForestBridgeScreen.cs         core: menu, HUD, overlays, saving, audio, shared effects
+    //   ForestBridgeScreen.Stages.cs  stage worlds 1–5 and the learning phase
+    //   ForestBridgeScreen.Boss.cs    boss battles (stages 1–5)
+    //   ForestBridgeScreen.Boat.cs    stage 6, the boat river
+    public sealed partial class ForestBridgeScreen : MonoBehaviour
     {
-        private Font font;
+        // ------------------------------------------------------------ Inspector tuning
+        [Header("Màn 1–6: phần học tập (màn 6 chỉ dùng tiêu đề)")]
+        [SerializeField] private StageTuning[] stages = GameDefaults.Stages();
+        [Header("Boss cuối màn 1–5")]
+        [SerializeField] private BossTuning[] bosses = GameDefaults.Bosses();
+        [Header("Màn 6: chèo thuyền")]
+        [SerializeField] private BoatTuning boat = new BoatTuning();
+
+        private const int StageCount = ProgressRules.StageCount;
+        private const int BoatStage = 5;
+        private const string SavePrefix = "KnowledgeIsland.Bridge.";   // settings (kept from earlier builds)
+        private const string ProgressPrefix = "KnowledgeIsland.V2.";    // 6-stage progress
+
+        private static readonly string[] StageActivities =
+        {
+            "Xây cầu • Boss: Cá sấu", "Phá bụi rậm • Boss: Nhện", "Đu dây • Boss: Tinh tinh",
+            "Chặn bầy kiến • Boss: Kiến chúa", "Đuổi bầy chim • Boss: Kền kền mẹ", "Chèo thuyền • Không có boss"
+        };
+
+        private enum Phase { Home, Learning, BossIntro, Boss, Boat, Result }
+
+        // ------------------------------------------------------------ colours
+        private static readonly Color32 Cream = new Color32(251, 244, 222, 255);
+        private static readonly Color32 DarkGreen = new Color32(29, 83, 65, 255);
+        private static readonly Color32 BodyText = new Color32(43, 65, 57, 255);
+        private static readonly Color32 LightText = new Color32(249, 243, 221, 255);
+        private static readonly Color32 ButtonGreen = new Color32(48, 128, 92, 255);
+        private static readonly Color32 AnswerIdle = new Color32(246, 240, 214, 255);
+        private static readonly Color32 AnswerRight = new Color32(150, 214, 142, 255);
+        private static readonly Color32 AnswerWrong = new Color32(247, 190, 146, 255);
+        private static readonly Color32 Gold = new Color32(244, 190, 60, 255);
+        private static readonly Color32 StarOff = new Color32(190, 194, 180, 255);
+
+        // ------------------------------------------------------------ UI references
+        private Font font, boldFont;
+        private RectTransform canvasRect, worldRoot, hud, fxLayer, bubbleLayer;
+        private Text breadcrumb, stageTitle, progressLabel, mistakesLabel, questionLabel, status;
+        private Button soundButton, pauseButton, guideButton;
+        private RectTransform questionPanel, statusRect, progressRect, mistakesRect, pauseRect;
+        private readonly Button[] answerButtons = new Button[4];
+        private readonly Text[] answerLabels = new Text[4];
+        private readonly RectTransform[] answerRects = new RectTransform[4];
+        private readonly Vector2[] answerAnchorMin = new Vector2[4], answerAnchorMax = new Vector2[4];
+        private int visibleAnswers = 3;
+        private RectTransform timerTrack, timerFill;
+        private Text timerLabel;
+        private RectTransform heartsRoot;
+        private readonly Image[] hearts = new Image[6];
+        private RectTransform bossPanel, bossHpFill;
+        private Text bossNameLabel, bossHpLabel;
+
         private GameObject guide;
-        private Text status;
-        private Text questionLabel;
-        private readonly Text[] answerLabels = new Text[3];
-        private readonly Button[] answerButtons = new Button[3];
-        private readonly Image[] planks = new Image[5];
-        private Text bridgeProgress;
-        private Button nextButton;
+        private Text guideTitle, guideText;
+        private Button guidePrimary, guideSecondary;
+        private Action guidePrimaryAction, guideSecondaryAction;
+
         private GameObject resultOverlay;
         private Text resultTitle, resultSummary, resultMessage;
-        private readonly Text[] resultStars = new Text[3];
-        private RectTransform explorer;
-        private RectTransform rabbit;
-        private bool rabbitCrossing;
-        private int questionIndex;
-        private bool started;
-        private bool answered;
-        private bool animating;
-        private bool muted;
-        private const int MaxMistakes = 5;
-        private int mistakes;
-        private int questionMistakes, firstTryCorrect, awardedXp;
-        private bool resultRecorded, gainedLevel;
-        private bool openedNextStage, rewardFeedbackStarted;
+        private readonly Image[] resultStars = new Image[3];
+        private Button resultPrimary, resultSecondary, resultHome;
+        private Action resultPrimaryAction, resultSecondaryAction;
+
+        private GameObject home;
+        private CanvasGroup homeInteraction;
+        private Text homeProgress, homeNotice;
         private RectTransform xpFill;
-        private RectTransform bubbleLayer;
+        private readonly Button[] stageButtons = new Button[StageCount];
+        private readonly Image[,] stageStars = new Image[StageCount, 3];
+        private Button homeSound;
+
+        private GameObject settingsOverlay, pauseOverlay;
+        private Button motionButton, previewMusicButton;
+
+        // ------------------------------------------------------------ state
+        private Phase phase = Phase.Home;
+        private int activeStage;
+        private bool started, animating, paused, failed;
+        private bool muted, reduceMotion;
+        private float musicVolume = .12f, effectsVolume = .35f;
+        private QuestionDeck deck;
+        private Question current;
+        private float timerTotal, timerLeft;
+        private bool timerActive;
+        private bool resultRecorded, gainedLevel, openedNextStage, finishedGame, rewardFeedbackStarted;
+        private int awardedXp;
         private GameObject activeBubble;
         private Coroutine bubbleRoutine;
-        private Sprite bubbleSprite;
-        private Texture2D bubbleTexture;
-        private bool failed;
-        private Text mistakesLabel;
-        private RectTransform bridgeRope;
-        private AudioSource musicSource;
-        private AudioSource effectSource;
-        private AudioClip musicClip, correctClip, retryClip, completeClip, failureClip;
-        private AudioClip xpClip, levelUpClip, unlockClip;
-        private Button soundButton;
-        private GameObject home;
-        private Text homeProgress, homeNotice;
-        private Text stageTitle, guideTitle;
-        private Button homeSound;
-        private GameObject settingsOverlay;
-        private GameObject pauseOverlay;
-        private bool paused;
+
         private bool GameplayPaused => paused || (guide != null && guide.activeSelf);
-        private CanvasGroup homeInteraction;
-        private bool reduceMotion;
-        private float musicVolume = .12f, effectsVolume = .35f;
-        private Button motionButton, previewMusicButton;
-        private readonly Button[] levelButtons = new Button[3];
-        private readonly string[] levelTitles = { "Cây cầu trong rừng", "Cầu thử thách", "Cầu về đích" };
-        private Text guideInstructions;
-        private int activeLevel;
-        private const string SavePrefix = "KnowledgeIsland.Bridge.";
-        private readonly string[] questions = { "2 + 3 = ?", "1 + 4 = ?", "4 + 4 = ?", "3 + 4 = ?", "6 + 3 = ?" };
-        private readonly int[,] options = { { 4, 5, 6 }, { 5, 4, 6 }, { 6, 9, 8 }, { 8, 7, 6 }, { 9, 8, 10 } };
-        private readonly int[] correct = { 1, 0, 2, 1, 0 };
-        private readonly string[] hints = {
-            "Đếm thêm 3 từ số 2: 3, 4, 5.", "Bớt 2 từ số 7: 6, 5.",
-            "Đếm thêm 4 từ số 4: 5, 6, 7, 8.", "Bớt 3 từ số 10: 9, 8, 7.",
-            "Đếm thêm 3 từ số 6: 7, 8, 9."
-        };
+
+        // ------------------------------------------------------------ audio
+        private AudioSource musicSource, effectSource;
+        private AudioClip forestMusic, bossMusic, boatMusic;
+        private AudioClip correctClip, retryClip, completeClip, failureClip, xpClip, levelUpClip, unlockClip;
+        private AudioClip attackClip, bossHurtClip, playerHurtClip, splashClip, pickupClip, tearClip, roarClip;
+
+        // ================================================================ lifecycle
+
+        private void OnValidate() => EnsureTuning();
+
+        private void EnsureTuning()
+        {
+            var defaultStages = GameDefaults.Stages();
+            var defaultBosses = GameDefaults.Bosses();
+            if (stages == null || stages.Length != StageCount)
+            {
+                var fixedStages = defaultStages;
+                for (int i = 0; stages != null && i < Mathf.Min(stages.Length, StageCount); i++)
+                    if (stages[i] != null) fixedStages[i] = stages[i];
+                stages = fixedStages;
+            }
+            if (bosses == null || bosses.Length != StageCount - 1)
+            {
+                var fixedBosses = defaultBosses;
+                for (int i = 0; bosses != null && i < Mathf.Min(bosses.Length, StageCount - 1); i++)
+                    if (bosses[i] != null) fixedBosses[i] = bosses[i];
+                bosses = fixedBosses;
+            }
+            for (int i = 0; i < StageCount; i++)
+            {
+                if (stages[i] == null) stages[i] = defaultStages[i];
+                if (string.IsNullOrEmpty(stages[i].title)) stages[i].title = defaultStages[i].title;
+            }
+            for (int i = 0; i < StageCount - 1; i++)
+            {
+                if (bosses[i] == null) bosses[i] = defaultBosses[i];
+                if (string.IsNullOrEmpty(bosses[i].bossName)) bosses[i].bossName = defaultBosses[i].bossName;
+            }
+            if (boat == null) boat = new BoatTuning();
+        }
 
         private void Awake()
         {
+            EnsureTuning();
+            Application.targetFrameRate = 60;
             if (Camera.main == null)
             {
-                var camera = new GameObject("Main Camera", typeof(Camera));
-                camera.tag = "MainCamera";
-                camera.GetComponent<Camera>().orthographic = true;
-                camera.transform.position = new Vector3(0, 0, -10);
+                var cameraObject = new GameObject("Main Camera", typeof(Camera));
+                cameraObject.tag = "MainCamera";
+                var cam = cameraObject.GetComponent<Camera>();
+                cam.orthographic = true;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color32(24, 65, 61, 255);
+                cameraObject.transform.position = new Vector3(0, 0, -10);
             }
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = Resources.Load<Font>("Fonts/BeVietnamPro-Medium");
+            boldFont = Resources.Load<Font>("Fonts/BeVietnamPro-Bold");
+            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (boldFont == null) boldFont = font;
+            muted = PlayerPrefs.GetInt(SavePrefix + "Muted", 0) == 1;
+            musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SavePrefix + "MusicVolume", .12f));
+            effectsVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SavePrefix + "EffectsVolume", .35f));
+            reduceMotion = PlayerPrefs.GetInt(SavePrefix + "ReduceMotion", 0) == 1;
             SetupAudio();
-            var canvasObject = new GameObject("Forest Bridge Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+
+            var canvasObject = new GameObject("Knowledge Island Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
-            scaler.matchWidthOrHeight = 0.5f;
-            var background = Panel("Forest Background", canvas.transform, new Color32(24, 65, 61, 255), Vector2.zero, Vector2.one);
-            for (int i = 0; i < 11; i++)
-            {
-                float x = i / 10f;
-                Panel("Tree Trunk", background, new Color32(39, 84, 69, 255), new Vector2(x - .014f, .25f), new Vector2(x + .014f, 1));
-                Panel("Tree Canopy", background, new Color32(31, 77, 63, 255), new Vector2(x - .055f, .72f), new Vector2(x + .055f, 1));
-            }
-            Panel("River", background, new Color32(57, 140, 157, 255), new Vector2(.27f, 0), new Vector2(.73f, .56f));
-            Panel("Left Bank", background, new Color32(93, 131, 77, 255), new Vector2(0, .22f), new Vector2(.29f, .51f));
-            Panel("Right Bank", background, new Color32(93, 131, 77, 255), new Vector2(.71f, .22f), new Vector2(1, .51f));
-            bridgeRope = Panel("Bridge Rope", background, new Color32(224, 187, 116, 255), new Vector2(.23f, .43f), new Vector2(.77f, .442f));
-            for (int i = 0; i < planks.Length; i++)
-            {
-                float x = .24f + i * .104f;
-                Panel("Missing Plank Slot " + (i + 1), background, new Color32(224, 187, 116, 40), new Vector2(x, .31f), new Vector2(x + .096f, .39f));
-                planks[i] = Panel("Bridge Plank " + (i + 1), background, new Color32(178, 123, 71, 255), new Vector2(x, .31f), new Vector2(x + .096f, .39f)).GetComponent<Image>();
-                planks[i].gameObject.SetActive(false);
-            }
-            BuildCharacters(background);
-            var safe = Panel("Safe Area", canvas.transform, Color.clear, Vector2.zero, Vector2.one);
-            safe.gameObject.AddComponent<ScreenSafeArea>();
-            bridgeProgress = Label("Đã sửa: 0/5", safe, 22, new Vector2(.04f, .68f), new Vector2(.19f, .77f));
-            Button("Tạm dừng", safe, new Vector2(.04f, .58f), new Vector2(.18f, .66f), OpenPause);
-            mistakesLabel = Label("Số lần sai: 0/5", safe, 22, new Vector2(.2f, .52f), new Vector2(.8f, .58f));
-            mistakesLabel.alignment = TextAnchor.MiddleCenter;
-            soundButton = Button("Âm thanh: Bật", safe, new Vector2(.78f, .78f), new Vector2(.97f, .85f), ToggleSound);
-            Label("ĐẢO TRI THỨC  /  KHÁM PHÁ KHU RỪNG", safe, 20, new Vector2(.04f, .89f), new Vector2(.72f, .96f));
-            stageTitle = Label("Cây cầu trong rừng", safe, 40, new Vector2(.04f, .79f), new Vector2(.77f, .9f));
-            Button("Hướng dẫn", safe, new Vector2(.8f, .88f), new Vector2(.96f, .96f), OpenGuide);
-            var question = Panel("Question Placeholder", safe, new Color32(248, 239, 211, 255), new Vector2(.2f, .58f), new Vector2(.8f, .74f));
-            var questionText = Label("Câu hỏi sẽ xuất hiện tại đây", question, 28, Vector2.zero, Vector2.one);
-            questionText.color = new Color32(37, 65, 56, 255);
-            questionText.alignment = TextAnchor.MiddleCenter;
-            questionLabel = questionText;
-            for (int i = 0; i < 3; i++)
-            {
-                float x = .16f + i * .235f;
-                var slot = Panel("Answer Placeholder " + (i + 1), safe, new Color32(231, 227, 200, 255), new Vector2(x, .13f), new Vector2(x + .21f, .23f));
-                var label = Label("Đáp án " + (i + 1), slot, 26, Vector2.zero, Vector2.one);
-                label.color = new Color32(57, 81, 68, 255);
-                label.alignment = TextAnchor.MiddleCenter;
-                answerLabels[i] = label;
-                var answerImage = slot.GetComponent<Image>();
-                answerImage.raycastTarget = true;
-                answerButtons[i] = slot.gameObject.AddComponent<Button>();
-                answerButtons[i].targetGraphic = answerImage;
-                int choice = i;
-                answerButtons[i].onClick.AddListener(() => ChooseAnswer(choice));
-                answerButtons[i].interactable = false;
-            }
-            status = Label("Bản dựng bố cục • Chưa có câu hỏi", safe, 19, new Vector2(.04f, .03f), new Vector2(.96f, .1f));
-            status.alignment = TextAnchor.MiddleCenter;
-            bubbleLayer = Panel("Answer Bubble Layer", safe, Color.clear, Vector2.zero, Vector2.one);
-            CreateBubbleSprite();
-            guide = Panel("Introduction Overlay", canvas.transform, new Color(0, .06f, .05f, .82f), Vector2.zero, Vector2.one).gameObject;
-            var guideSafe = Panel("Guide Safe Area", guide.transform, Color.clear, Vector2.zero, Vector2.one);
-            guideSafe.gameObject.AddComponent<ScreenSafeArea>();
-            var card = Panel("Instructions Card", guideSafe, new Color32(251, 244, 222, 255), new Vector2(.2f, .17f), new Vector2(.8f, .83f));
-            var title = Label("Cây cầu trong rừng", card, 37, new Vector2(.06f, .77f), new Vector2(.94f, .94f));
-            guideTitle = title;
-            title.color = new Color32(29, 83, 65, 255);
-            title.alignment = TextAnchor.MiddleCenter;
-            var instructions = Label("Cùng khám phá cây cầu nhé!\n\n1. Đọc câu hỏi ở phía trên cây cầu.\n2. Chạm vào đáp án mà em chọn.\n3. Trả lời đúng để tiến qua cầu!", card, 27, new Vector2(.09f, .29f), new Vector2(.91f, .77f));
-            instructions.color = new Color32(43, 65, 57, 255);
-            guideInstructions = instructions;
-            instructions.text = "Sửa cầu để giúp thỏ qua sông nhé!\nĐọc phép tính rồi chạm vào đáp án đúng.\nMỗi câu đúng lắp thêm 1 tấm ván.\nSai đủ 5 lần trong cả màn thì cầu sẽ gãy!";
-            Button("Bắt đầu chơi", card, new Vector2(.24f, .08f), new Vector2(.76f, .24f), () =>
-            {
-                guide.SetActive(false);
-                if (!started)
-                {
-                    started = true;
-                    musicSource.Play();
-                    foreach (var answer in answerButtons) answer.interactable = true;
-                }
-                RefreshStatus();
-                EventSystem.current?.SetSelectedGameObject(null);
-            });
+            scaler.matchWidthOrHeight = .5f;
+            canvasRect = (RectTransform)canvasObject.transform;
+
+            worldRoot = Panel("World", canvasRect, new Color32(24, 65, 61, 255), Vector2.zero, Vector2.one);
+            BuildHud(canvasRect);
+            BuildGuide(canvasRect);
+            BuildResultPanel(canvasRect);
+            BuildHome(canvasRect);
+            BuildSettings(canvasRect);
+            BuildPause(canvasRect);
             if (FindAnyObjectByType<EventSystem>() == null)
                 new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
-            BuildResultPanel(canvas.transform);
-            BuildHome(canvas.transform);
-            muted = PlayerPrefs.GetInt(SavePrefix + "Muted", 0) == 1;
-            musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SavePrefix + "MusicVolume", .12f));
-            effectsVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SavePrefix + "EffectsVolume", .35f));
-            reduceMotion = PlayerPrefs.GetInt(SavePrefix + "ReduceMotion", 0) == 1;
-            BuildSettings(canvas.transform);
-            BuildPause(canvas.transform);
             ApplySoundSetting();
             ShowHome();
         }
+
+        private void Update()
+        {
+            if (musicSource != null)
+                musicSource.volume = musicVolume * (guide != null && guide.activeSelf ? 1f / 3f : 1f);
+            if (phase == Phase.Boat) BoatUpdate();
+            if (timerActive && !GameplayPaused && !animating)
+            {
+                timerLeft -= Time.unscaledDeltaTime;
+                if (phase == Phase.Boss) BossTick();
+                if (timerLeft <= 0)
+                {
+                    timerLeft = 0;
+                    timerActive = false;
+                    UpdateTimerUI();
+                    if (phase == Phase.Learning) LearningTimeout();
+                    else if (phase == Phase.Boss) BossTimeout();
+                }
+                UpdateTimerUI();
+            }
+            if (phase == Phase.Boss || phase == Phase.BossIntro) BossIdle();
+        }
+
+        private void OnApplicationPause(bool pausing)
+        {
+            if (!pausing) return;
+            SaveSettings();
+            if (pauseOverlay != null) OpenPause();
+        }
+
+        private void OnDestroy()
+        {
+            SaveSettings();
+            if (musicSource != null) musicSource.Stop();
+            if (effectSource != null) effectSource.Stop();
+            foreach (var clip in new[] { forestMusic, bossMusic, boatMusic, correctClip, retryClip, completeClip, failureClip, xpClip, levelUpClip, unlockClip, attackClip, bossHurtClip, playerHurtClip, splashClip, pickupClip, tearClip, roarClip })
+                if (clip != null) Destroy(clip);
+        }
+
+        // ================================================================ HUD
+
+        private void BuildHud(Transform canvas)
+        {
+            hud = Panel("Gameplay HUD", canvas, Color.clear, Vector2.zero, Vector2.one);
+            hud.gameObject.AddComponent<ScreenSafeArea>();
+            breadcrumb = Label("ĐẢO TRI THỨC", hud, 20, new Vector2(.04f, .89f), new Vector2(.72f, .96f));
+            stageTitle = Label("", hud, 40, new Vector2(.04f, .79f), new Vector2(.77f, .9f), true);
+            guideButton = MakeButton("Hướng dẫn", hud, new Vector2(.8f, .88f), new Vector2(.96f, .96f), OpenHelp);
+            soundButton = MakeButton("Âm thanh: Bật", hud, new Vector2(.78f, .78f), new Vector2(.97f, .86f), ToggleSound);
+            progressLabel = Label("", hud, 22, new Vector2(.03f, .68f), new Vector2(.19f, .77f));
+            progressRect = progressLabel.rectTransform;
+            pauseButton = MakeButton("Tạm dừng", hud, new Vector2(.04f, .58f), new Vector2(.18f, .66f), OpenPause);
+            pauseRect = (RectTransform)pauseButton.transform;
+            questionPanel = Panel("Question Panel", hud, new Color32(248, 239, 211, 255), new Vector2(.2f, .58f), new Vector2(.8f, .74f), Shapes.Rounded);
+            questionPanel.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -5);
+            questionLabel = Label("", questionPanel, 32, new Vector2(.03f, .05f), new Vector2(.97f, .95f), true);
+            questionLabel.color = DarkGreen;
+            questionLabel.alignment = TextAnchor.MiddleCenter;
+            mistakesLabel = Label("", hud, 22, new Vector2(.2f, .52f), new Vector2(.8f, .575f));
+            mistakesLabel.alignment = TextAnchor.MiddleCenter;
+            mistakesRect = mistakesLabel.rectTransform;
+            timerTrack = Panel("Timer Track", hud, new Color32(18, 48, 44, 200), new Vector2(.3f, .745f), new Vector2(.7f, .78f), Shapes.Rounded);
+            timerFill = Panel("Timer Fill", timerTrack, new Color32(243, 202, 105, 255), Vector2.zero, Vector2.one, Shapes.Rounded);
+            timerLabel = Label("", timerTrack, 18, new Vector2(0, -.1f), new Vector2(1, 1.1f), true);
+            timerLabel.alignment = TextAnchor.MiddleCenter;
+            timerLabel.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .6f);
+            timerTrack.gameObject.SetActive(false);
+
+            for (int i = 0; i < answerButtons.Length; i++)
+            {
+                var slot = Panel("Answer " + (i + 1), hud, AnswerIdle, Vector2.zero, Vector2.one, Shapes.Rounded);
+                slot.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -5);
+                var image = slot.GetComponent<Image>();
+                image.raycastTarget = true;
+                answerRects[i] = slot;
+                answerLabels[i] = Label("", slot, 30, new Vector2(.04f, .06f), new Vector2(.96f, .94f), true);
+                answerLabels[i].color = new Color32(46, 70, 58, 255);
+                answerLabels[i].alignment = TextAnchor.MiddleCenter;
+                answerButtons[i] = slot.gameObject.AddComponent<Button>();
+                answerButtons[i].targetGraphic = image;
+                int choice = i;
+                answerButtons[i].onClick.AddListener(() => ChooseAnswer(choice));
+            }
+            LayoutAnswers(3);
+            status = Label("", hud, 21, new Vector2(.04f, .025f), new Vector2(.96f, .11f));
+            status.alignment = TextAnchor.MiddleCenter;
+            statusRect = status.rectTransform;
+
+            heartsRoot = Panel("Hearts", hud, Color.clear, new Vector2(.03f, .68f), new Vector2(.19f, .76f));
+            for (int i = 0; i < hearts.Length; i++)
+            {
+                float x = i * .17f;
+                hearts[i] = Panel("Heart " + (i + 1), heartsRoot, new Color32(232, 78, 92, 255), new Vector2(x, .1f), new Vector2(x + .16f, .9f), Shapes.Heart).GetComponent<Image>();
+                hearts[i].preserveAspect = true;
+            }
+            heartsRoot.gameObject.SetActive(false);
+
+            bossPanel = Panel("Boss Panel", hud, Color.clear, new Vector2(.81f, .62f), new Vector2(.97f, .77f));
+            bossNameLabel = Label("", bossPanel, 22, new Vector2(0, .5f), new Vector2(1, 1), true);
+            bossNameLabel.alignment = TextAnchor.MiddleCenter;
+            foreach (var readable in new[] { progressLabel, mistakesLabel, status, bossNameLabel })
+                readable.gameObject.AddComponent<Outline>().effectColor = new Color(0, .1f, .05f, .55f);
+            var hpTrack = Panel("Boss HP Track", bossPanel, new Color32(18, 48, 44, 220), new Vector2(0, .08f), new Vector2(1, .45f), Shapes.Rounded);
+            bossHpFill = Panel("Boss HP Fill", hpTrack, new Color32(226, 92, 76, 255), Vector2.zero, Vector2.one, Shapes.Rounded);
+            bossHpLabel = Label("", hpTrack, 18, Vector2.zero, Vector2.one, true);
+            bossHpLabel.alignment = TextAnchor.MiddleCenter;
+            bossPanel.gameObject.SetActive(false);
+
+            bubbleLayer = Panel("Feedback Layer", hud, Color.clear, Vector2.zero, Vector2.one);
+        }
+
+        private void LayoutAnswers(int count)
+        {
+            visibleAnswers = Mathf.Clamp(count, 2, 4);
+            const float left = .14f, right = .86f, gap = .02f;
+            float width = (right - left - gap * (visibleAnswers - 1)) / visibleAnswers;
+            for (int i = 0; i < answerRects.Length; i++)
+            {
+                bool show = i < visibleAnswers;
+                answerRects[i].gameObject.SetActive(show);
+                float x = left + i * (width + gap);
+                answerAnchorMin[i] = new Vector2(x, .12f);
+                answerAnchorMax[i] = new Vector2(x + width, .23f);
+                SetAnchors(answerRects[i], answerAnchorMin[i], answerAnchorMax[i]);
+                answerRects[i].anchoredPosition = Vector2.zero;
+            }
+        }
+
+        // Normal layout for stages 1–5, side columns for the boat river.
+        private void LayoutHud(bool boatMode)
+        {
+            if (boatMode)
+            {
+                SetAnchors(questionPanel, new Vector2(.72f, .5f), new Vector2(.97f, .74f));
+                SetAnchors(statusRect, new Vector2(.72f, .16f), new Vector2(.97f, .48f));
+                SetAnchors(progressRect, new Vector2(.03f, .56f), new Vector2(.28f, .66f));
+                SetAnchors(heartsRoot, new Vector2(.03f, .68f), new Vector2(.25f, .76f));
+                SetAnchors(pauseRect, new Vector2(.04f, .44f), new Vector2(.2f, .52f));
+                SetAnchors(mistakesRect, new Vector2(.03f, .2f), new Vector2(.28f, .42f));
+                // Keep the title and breadcrumb on the left bank, away from the river.
+                SetAnchors(stageTitle.rectTransform, new Vector2(.03f, .77f), new Vector2(.28f, .88f));
+                SetAnchors(breadcrumb.rectTransform, new Vector2(.03f, .885f), new Vector2(.28f, .975f));
+                stageTitle.fontSize = 30;
+                breadcrumb.fontSize = 15;
+                stageTitle.horizontalOverflow = breadcrumb.horizontalOverflow = HorizontalWrapMode.Wrap;
+                status.alignment = TextAnchor.UpperCenter;
+                mistakesLabel.alignment = TextAnchor.UpperLeft;
+                foreach (var rect in answerRects) rect.gameObject.SetActive(false);
+            }
+            else
+            {
+                SetAnchors(questionPanel, new Vector2(.2f, .58f), new Vector2(.8f, .74f));
+                SetAnchors(statusRect, new Vector2(.04f, .025f), new Vector2(.96f, .11f));
+                SetAnchors(progressRect, new Vector2(.03f, .68f), new Vector2(.19f, .77f));
+                SetAnchors(heartsRoot, new Vector2(.03f, .68f), new Vector2(.19f, .76f));
+                SetAnchors(pauseRect, new Vector2(.04f, .58f), new Vector2(.18f, .66f));
+                SetAnchors(mistakesRect, new Vector2(.2f, .52f), new Vector2(.8f, .575f));
+                SetAnchors(stageTitle.rectTransform, new Vector2(.04f, .79f), new Vector2(.77f, .9f));
+                SetAnchors(breadcrumb.rectTransform, new Vector2(.04f, .89f), new Vector2(.72f, .96f));
+                stageTitle.fontSize = 40;
+                breadcrumb.fontSize = 20;
+                status.alignment = TextAnchor.MiddleCenter;
+                mistakesLabel.alignment = TextAnchor.MiddleCenter;
+            }
+        }
+
+        private void SetHearts(int currentHearts, int maxHearts)
+        {
+            heartsRoot.gameObject.SetActive(true);
+            for (int i = 0; i < hearts.Length; i++)
+            {
+                hearts[i].gameObject.SetActive(i < maxHearts);
+                hearts[i].color = i < currentHearts ? new Color32(232, 78, 92, 255) : new Color32(90, 110, 100, 160);
+            }
+        }
+
+        private void StartTimer(float seconds)
+        {
+            timerTotal = timerLeft = Mathf.Max(1, seconds);
+            timerActive = true;
+            timerTrack.gameObject.SetActive(true);
+            UpdateTimerUI();
+        }
+
+        private void StopTimer(bool hide)
+        {
+            timerActive = false;
+            if (hide) timerTrack.gameObject.SetActive(false);
+        }
+
+        private void UpdateTimerUI()
+        {
+            float fraction = timerTotal > 0 ? Mathf.Clamp01(timerLeft / timerTotal) : 0;
+            timerFill.anchorMax = new Vector2(fraction, 1);
+            timerFill.GetComponent<Image>().color = fraction < .3f ? new Color32(236, 108, 84, 255) : new Color32(243, 202, 105, 255);
+            timerLabel.text = "Còn " + Mathf.CeilToInt(timerLeft) + " giây";
+        }
+
+        // Shows the current question on the answer buttons (option i always lives on button i).
+        private void ShowQuestionText(string prefix)
+        {
+            questionLabel.text = prefix + current.Prompt;
+            LayoutAnswers(current.Options.Length);
+            for (int i = 0; i < visibleAnswers; i++)
+            {
+                answerLabels[i].text = current.Options[i];
+                answerButtons[i].interactable = true;
+                answerRects[i].GetComponent<Image>().color = AnswerIdle;
+            }
+        }
+
+        private void MarkAnswer(int choice, bool right)
+        {
+            answerLabels[choice].text = current.Options[choice] + (right ? " — Đúng" : " — Sai");
+            answerRects[choice].GetComponent<Image>().color = right ? AnswerRight : AnswerWrong;
+        }
+
+        private void SetAnswersInteractable(bool on)
+        {
+            for (int i = 0; i < answerButtons.Length; i++) answerButtons[i].interactable = on;
+        }
+
+        private void ChooseAnswer(int choice)
+        {
+            if (choice >= visibleAnswers || current == null) return;
+            if (phase == Phase.Learning) LearningAnswer(choice);
+            else if (phase == Phase.Boss) BossAnswer(choice);
+        }
+
+        // ================================================================ guide
+
+        private void BuildGuide(Transform canvas)
+        {
+            guide = Overlay("Guide Overlay", canvas, out var safe).gameObject;
+            var card = Panel("Guide Card", safe, Cream, new Vector2(.17f, .1f), new Vector2(.83f, .9f), Shapes.Rounded);
+            guideTitle = Label("", card, 38, new Vector2(.06f, .8f), new Vector2(.94f, .95f), true);
+            guideTitle.color = DarkGreen;
+            guideTitle.alignment = TextAnchor.MiddleCenter;
+            guideText = Label("", card, 25, new Vector2(.07f, .25f), new Vector2(.93f, .8f));
+            guideText.color = BodyText;
+            guideText.alignment = TextAnchor.MiddleCenter;
+            guidePrimary = MakeButton("Bắt đầu chơi", card, new Vector2(.25f, .06f), new Vector2(.75f, .21f), () => GuideButton(true));
+            guideSecondary = MakeButton("", card, new Vector2(.52f, .06f), new Vector2(.94f, .21f), () => GuideButton(false));
+            guide.SetActive(false);
+        }
+
+        private void ShowGuide(string title, string text, string primary, Action primaryAction, string secondary = null, Action secondaryAction = null)
+        {
+            guideTitle.text = title;
+            guideText.text = text;
+            guidePrimaryAction = primaryAction;
+            guideSecondaryAction = secondaryAction;
+            SetButtonText(guidePrimary, primary);
+            bool two = !string.IsNullOrEmpty(secondary);
+            guideSecondary.gameObject.SetActive(two);
+            SetAnchors((RectTransform)guidePrimary.transform, two ? new Vector2(.06f, .06f) : new Vector2(.25f, .06f), two ? new Vector2(.48f, .21f) : new Vector2(.75f, .21f));
+            if (two) SetButtonText(guideSecondary, secondary);
+            guide.SetActive(true);
+            ClearSelection();
+        }
+
+        private void GuideButton(bool primary)
+        {
+            var action = primary ? guidePrimaryAction : guideSecondaryAction;
+            guide.SetActive(false);
+            ClearSelection();
+            action?.Invoke();
+        }
+
+        // "Hướng dẫn" during play: re-show the rules, pausing the round until it is closed.
+        private void OpenHelp()
+        {
+            if (paused || home.activeSelf || resultOverlay.activeSelf || guide.activeSelf) return;
+            string title, text;
+            if (phase == Phase.Boss) { title = "Boss: " + bosses[activeStage].bossName; text = BossInstructions(activeStage); }
+            else if (phase == Phase.Boat) { title = stages[BoatStage].title; text = BoatInstructions(); }
+            else { title = stages[activeStage].title; text = LearningInstructions(activeStage); }
+            ShowGuide(title, text, "Tiếp tục", null);
+        }
+
+        // ================================================================ home
 
         private void BuildHome(Transform canvas)
         {
@@ -189,96 +478,295 @@ namespace KnowledgeIsland
             root.GetComponent<Image>().raycastTarget = true;
             home = root.gameObject;
             homeInteraction = home.AddComponent<CanvasGroup>();
+            for (int i = 0; i < 9; i++)
+            {
+                float x = i / 8f;
+                Panel("Menu Canopy", root, new Color32(31, 80, 66, 255), new Vector2(x - .07f, .86f), new Vector2(x + .07f, 1.08f), Shapes.Circle);
+            }
             var safe = Panel("Home Safe Area", root, Color.clear, Vector2.zero, Vector2.one);
             safe.gameObject.AddComponent<ScreenSafeArea>();
-            Label("ĐẢO TRI THỨC", safe, 48, new Vector2(.06f, .79f), new Vector2(.75f, .94f));
-            Button("Cài đặt", safe, new Vector2(.77f, .83f), new Vector2(.94f, .93f), () =>
+            Label("ĐẢO TRI THỨC", safe, 52, new Vector2(.05f, .83f), new Vector2(.72f, .96f), true).color = new Color32(255, 236, 170, 255);
+            MakeButton("Cài đặt", safe, new Vector2(.79f, .85f), new Vector2(.95f, .94f), () =>
             {
                 settingsOverlay.SetActive(true);
                 homeInteraction.interactable = homeInteraction.blocksRaycasts = false;
-                EventSystem.current?.SetSelectedGameObject(null);
+                ClearSelection();
             });
-            Label("Mỗi câu trả lời là một bước khám phá!", safe, 24, new Vector2(.06f, .71f), new Vector2(.94f, .8f));
-            homeProgress = Label("", safe, 22, new Vector2(.06f, .62f), new Vector2(.94f, .7f));
-            var xpTrack = Panel("XP Track", safe, new Color32(49, 92, 78, 255), new Vector2(.06f, .602f), new Vector2(.94f, .615f));
-            xpFill = Panel("XP Fill", xpTrack, new Color32(243, 202, 105, 255), Vector2.zero, Vector2.one);
-            for (int i = 0; i < levelButtons.Length; i++)
+            homeProgress = Label("", safe, 21, new Vector2(.05f, .755f), new Vector2(.95f, .825f));
+            var xpTrack = Panel("XP Track", safe, new Color32(49, 92, 78, 255), new Vector2(.05f, .735f), new Vector2(.95f, .752f), Shapes.Rounded);
+            xpFill = Panel("XP Fill", xpTrack, new Color32(243, 202, 105, 255), Vector2.zero, Vector2.one, Shapes.Rounded);
+            for (int i = 0; i < StageCount; i++)
             {
-                float x = .06f + i * .30f;
-                var card = Panel("Level Card " + i, safe, new Color32(248, 239, 211, 255), new Vector2(x, .28f), new Vector2(x + .28f, .59f));
-                var title = Label("0" + (i + 1) + " • " + levelTitles[i], card, 27, new Vector2(.07f, .68f), new Vector2(.93f, .94f));
-                title.color = new Color32(29, 83, 65, 255);
-                var description = Label(i == 0 ? "Phép cộng trong phạm vi 10" : i == 1 ? "Cộng, trừ trong phạm vi 20" : "Tìm số còn thiếu", card, 21, new Vector2(.07f, .36f), new Vector2(.93f, .68f));
-                description.color = new Color32(43, 65, 57, 255);
-                int level = i;
-                levelButtons[i] = Button("Chơi", card, new Vector2(.08f, .07f), new Vector2(.92f, .31f), () => SelectLevel(level));
+                int col = i % 3, row = i / 3;
+                float x = .05f + col * .305f, y = row == 0 ? .47f : .21f;
+                var card = Panel("Stage Card " + (i + 1), safe, new Color32(248, 239, 211, 255), new Vector2(x, y), new Vector2(x + .29f, y + .245f), Shapes.Rounded);
+                card.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -5);
+                var badge = Panel("Badge", card, StageColor(i), new Vector2(.04f, .62f), new Vector2(.17f, .94f), Shapes.Circle);
+                badge.GetComponent<Image>().preserveAspect = true;
+                var number = Label((i + 1).ToString(), badge, 26, Vector2.zero, Vector2.one, true);
+                number.alignment = TextAnchor.MiddleCenter;
+                var title = Label(stages[i].title, card, 23, new Vector2(.2f, .66f), new Vector2(.97f, .94f), true);
+                title.color = DarkGreen;
+                var description = Label(StageActivities[i], card, 18, new Vector2(.2f, .46f), new Vector2(.97f, .66f));
+                description.color = BodyText;
+                for (int s = 0; s < 3; s++)
+                {
+                    float sx = .05f + s * .1f;
+                    stageStars[i, s] = Panel("Star", card, StarOff, new Vector2(sx, .3f), new Vector2(sx + .09f, .5f), Shapes.Star).GetComponent<Image>();
+                    stageStars[i, s].preserveAspect = true;
+                }
+                int stage = i;
+                stageButtons[i] = MakeButton("Chơi", card, new Vector2(.37f, .07f), new Vector2(.96f, .36f), () => SelectStage(stage));
             }
-            homeSound = Button("", safe, new Vector2(.06f, .14f), new Vector2(.32f, .23f), ToggleSound);
-            Button("Cách chơi", safe, new Vector2(.36f, .14f), new Vector2(.62f, .23f), () => homeNotice.text = "Chọn đáp án đúng để sửa cầu. Sai đủ 5 lần sẽ thua. Thắng màn trước để mở màn tiếp theo.");
-            Button("Thành tích", safe, new Vector2(.66f, .14f), new Vector2(.92f, .23f), () => homeNotice.text = "Sao tốt nhất — Màn 1: " + BestStars(0) + "/3 • Màn 2: " + BestStars(1) + "/3 • Màn 3: " + BestStars(2) + "/3. Mỗi màn thắng lần đầu: 100 XP.");
-            homeNotice = Label("", safe, 21, new Vector2(.06f, .02f), new Vector2(.94f, .12f));
+            homeSound = MakeButton("", safe, new Vector2(.05f, .085f), new Vector2(.33f, .18f), ToggleSound);
+            MakeButton("Cách chơi", safe, new Vector2(.36f, .085f), new Vector2(.64f, .18f), () =>
+                homeNotice.text = "Trả lời đúng để vượt thử thách, rồi đánh boss bằng câu hỏi khó hơn. Thắng boss mới mở màn tiếp theo. Màn 6: kéo ngang để lái thuyền và nhặt đáp án đúng.");
+            MakeButton("Thành tích", safe, new Vector2(.67f, .085f), new Vector2(.95f, .18f), () =>
+            {
+                var best = ReadBestStars();
+                var text = "Sao tốt nhất —";
+                for (int i = 0; i < StageCount; i++) text += " M" + (i + 1) + ": " + best[i] + "/3";
+                homeNotice.text = text + " • Mỗi màn thắng lần đầu: +100 XP.";
+            });
+            homeNotice = Label("", safe, 19, new Vector2(.05f, .005f), new Vector2(.95f, .08f));
         }
 
-        private int BestStars(int level) => Mathf.Clamp(PlayerPrefs.GetInt(SavePrefix + "Stars" + level, 0), 0, 3);
+        private static Color32 StageColor(int stage)
+        {
+            switch (stage)
+            {
+                case 0: return new Color32(178, 123, 71, 255);
+                case 1: return new Color32(76, 145, 82, 255);
+                case 2: return new Color32(122, 160, 62, 255);
+                case 3: return new Color32(196, 92, 60, 255);
+                case 4: return new Color32(112, 96, 168, 255);
+                default: return new Color32(57, 140, 180, 255);
+            }
+        }
+
+        private void ShowHome()
+        {
+            ClearAnswerBubble();
+            StopAllCoroutines();
+            phase = Phase.Home;
+            paused = started = animating = false;
+            StopTimer(true);
+            pauseOverlay.SetActive(false);
+            musicSource.Stop();
+            effectSource.Stop();
+            guide.SetActive(false);
+            resultOverlay.SetActive(false);
+            home.SetActive(true);
+            var best = ReadBestStars();
+            int completed = 0, totalStars = 0;
+            for (int i = 0; i < StageCount; i++)
+            {
+                totalStars += best[i];
+                if (best[i] > 0) completed++;
+                for (int s = 0; s < 3; s++) stageStars[i, s].color = s < best[i] ? (Color)Gold : (Color)StarOff;
+                bool unlocked = ProgressRules.IsUnlocked(best, i, StageCount);
+                stageButtons[i].interactable = unlocked;
+                string label = !unlocked ? "Khóa • Thắng màn " + i
+                    : best[i] > 0 ? "Chơi lại"
+                    : i != BoatStage && Checkpoint(i) > 0 ? "Tiếp tục: Boss"
+                    : "Chơi ngay";
+                SetButtonText(stageButtons[i], label);
+            }
+            int totalXp = ProgressRules.TotalXp(best);
+            homeProgress.text = "Cấp " + ProgressRules.Level(totalXp) + " • " + totalXp + " XP (" + totalXp % ProgressRules.XpPerLevel + "/" + ProgressRules.XpPerLevel + " tới cấp sau) • " + completed + "/" + StageCount + " màn • " + totalStars + "/" + StageCount * 3 + " sao";
+            xpFill.anchorMax = new Vector2((totalXp % ProgressRules.XpPerLevel) / (float)ProgressRules.XpPerLevel, 1);
+            xpFill.gameObject.SetActive(totalXp % ProgressRules.XpPerLevel > 0);
+            homeNotice.text = ProgressRules.AllCleared(best)
+                ? "Em đã hoàn thành cả 6 màn! Chơi lại để giành thêm sao nhé."
+                : "Chọn một màn để bắt đầu. Thành tích được lưu trên thiết bị này.";
+            ClearSelection();
+        }
+
+        // ================================================================ progress storage
+
+        private int BestStars(int stage) => Mathf.Clamp(PlayerPrefs.GetInt(ProgressPrefix + "Stars" + stage, 0), 0, 3);
+
+        private int[] ReadBestStars()
+        {
+            var values = new int[StageCount];
+            for (int i = 0; i < StageCount; i++) values[i] = BestStars(i);
+            return values;
+        }
+
+        // Boss checkpoint: stored as first-try count + 1 (0 = learning phase not yet passed).
+        private int Checkpoint(int stage) => PlayerPrefs.GetInt(ProgressPrefix + "Checkpoint" + stage, 0);
+
+        private void SaveCheckpoint(int stage, int learningFirstTry)
+        {
+            PlayerPrefs.SetInt(ProgressPrefix + "Checkpoint" + stage, learningFirstTry + 1);
+            PlayerPrefs.Save();
+        }
+
+        // Saves a win once per round and prepares the reward announcements.
+        private void RecordWin(int stars)
+        {
+            if (resultRecorded) return;
+            var best = ReadBestStars();
+            bool nextWasOpen = ProgressRules.IsUnlocked(best, activeStage + 1, StageCount);
+            bool wasAllCleared = ProgressRules.AllCleared(best);
+            int previousLevel = ProgressRules.Level(ProgressRules.TotalXp(best));
+            awardedXp = ProgressRules.RecordStars(best, activeStage, stars);
+            gainedLevel = ProgressRules.Level(ProgressRules.TotalXp(best)) > previousLevel;
+            openedNextStage = !nextWasOpen && ProgressRules.IsUnlocked(best, activeStage + 1, StageCount);
+            finishedGame = !wasAllCleared && ProgressRules.AllCleared(best);
+            PlayerPrefs.SetInt(ProgressPrefix + "Stars" + activeStage, best[activeStage]);
+            PlayerPrefs.Save();
+            resultRecorded = true;
+        }
+
+        private void ResetRoundRewards()
+        {
+            resultRecorded = gainedLevel = openedNextStage = finishedGame = rewardFeedbackStarted = false;
+            awardedXp = 0;
+        }
+
+        // ================================================================ result
+
+        private void BuildResultPanel(Transform canvas)
+        {
+            resultOverlay = Overlay("Result Overlay", canvas, out var safe).gameObject;
+            var card = Panel("Result Card", safe, Cream, new Vector2(.17f, .1f), new Vector2(.83f, .9f), Shapes.Rounded);
+            resultTitle = Label("", card, 38, new Vector2(.06f, .8f), new Vector2(.94f, .95f), true);
+            resultTitle.color = DarkGreen;
+            resultTitle.alignment = TextAnchor.MiddleCenter;
+            for (int i = 0; i < resultStars.Length; i++)
+            {
+                float x = .3f + i * .14f;
+                resultStars[i] = Panel("Result Star", card, StarOff, new Vector2(x, .6f), new Vector2(x + .12f, .8f), Shapes.Star).GetComponent<Image>();
+                resultStars[i].preserveAspect = true;
+            }
+            resultSummary = Label("", card, 24, new Vector2(.07f, .4f), new Vector2(.93f, .6f));
+            resultSummary.color = BodyText;
+            resultSummary.alignment = TextAnchor.MiddleCenter;
+            resultMessage = Label("", card, 22, new Vector2(.07f, .24f), new Vector2(.93f, .4f), true);
+            resultMessage.color = new Color32(150, 92, 20, 255);
+            resultMessage.alignment = TextAnchor.MiddleCenter;
+            resultPrimary = MakeButton("Chơi lại", card, new Vector2(.04f, .06f), new Vector2(.34f, .2f), () => ResultButton(true));
+            resultSecondary = MakeButton("", card, new Vector2(.36f, .06f), new Vector2(.64f, .2f), () => ResultButton(false));
+            resultHome = MakeButton("Về trang chính", card, new Vector2(.66f, .06f), new Vector2(.96f, .2f), ShowHome);
+            resultOverlay.SetActive(false);
+        }
+
+        private void ShowResultPanel(string title, int stars, string summary, string message, string primary, Action primaryAction, string secondary = null, Action secondaryAction = null)
+        {
+            ClearAnswerBubble();
+            StopTimer(false);
+            phase = Phase.Result;
+            resultTitle.text = title;
+            resultSummary.text = summary;
+            resultMessage.text = message;
+            for (int i = 0; i < resultStars.Length; i++) resultStars[i].color = i < stars ? (Color)Gold : (Color)StarOff;
+            resultPrimaryAction = primaryAction;
+            resultSecondaryAction = secondaryAction;
+            SetButtonText(resultPrimary, primary);
+            bool two = !string.IsNullOrEmpty(secondary);
+            resultSecondary.gameObject.SetActive(two);
+            if (two) SetButtonText(resultSecondary, secondary);
+            SetAnchors((RectTransform)resultPrimary.transform, new Vector2(.04f, .06f), two ? new Vector2(.34f, .2f) : new Vector2(.48f, .2f));
+            SetAnchors((RectTransform)resultHome.transform, two ? new Vector2(.66f, .06f) : new Vector2(.52f, .06f), new Vector2(.96f, .2f));
+            resultOverlay.SetActive(true);
+            ClearSelection();
+            if (stars > 0 && !rewardFeedbackStarted)
+            {
+                rewardFeedbackStarted = true;
+                StartCoroutine(RewardFeedback());
+            }
+        }
+
+        private void ResultButton(bool primary)
+        {
+            var action = primary ? resultPrimaryAction : resultSecondaryAction;
+            StopAllCoroutines();
+            effectSource.Stop();
+            resultOverlay.SetActive(false);
+            action?.Invoke();
+        }
+
+        // Victory melody first, then XP → level → unlock → game complete, never overlapping.
+        private IEnumerator RewardFeedback()
+        {
+            while (effectSource.isPlaying) yield return null;
+            int level = ProgressRules.Level(ProgressRules.TotalXp(ReadBestStars()));
+            if (awardedXp > 0) yield return RewardNotice("Nhận +" + awardedXp + " XP cho lần đầu hoàn thành!", xpClip);
+            if (gainedLevel) yield return RewardNotice("Lên cấp " + level + "! Em tiến bộ rồi!", levelUpClip);
+            if (openedNextStage) yield return RewardNotice("Đã mở màn " + (activeStage + 2) + " — " + stages[activeStage + 1].title, unlockClip);
+            if (finishedGame) yield return RewardNotice("Chúc mừng! Em đã hoàn thành cả Đảo Tri Thức!", levelUpClip);
+            if (finishedGame) resultMessage.text = "Em đã chinh phục cả 6 màn! Chơi lại để giành đủ sao nhé.";
+            else if (openedNextStage) resultMessage.text = "Màn " + (activeStage + 2) + " đã mở. Về trang chính để chọn chơi nhé!";
+            else if (gainedLevel) resultMessage.text = "Đã lên cấp " + level + "! Thành tích đã được lưu.";
+        }
+
+        private IEnumerator RewardNotice(string message, AudioClip clip)
+        {
+            resultMessage.text = message;
+            if (!reduceMotion) StartCoroutine(Pop(resultMessage.rectTransform, .35f));
+            effectSource.PlayOneShot(clip);
+            yield return new WaitForSecondsRealtime(Mathf.Max(1.2f, clip.length + .15f));
+            while (effectSource.isPlaying) yield return null;
+        }
+
+        // ================================================================ settings & pause
 
         private void BuildSettings(Transform canvas)
         {
-            var overlay = Panel("Settings Overlay", canvas, new Color(0, .06f, .05f, .85f), Vector2.zero, Vector2.one);
-            overlay.GetComponent<Image>().raycastTarget = true;
-            settingsOverlay = overlay.gameObject;
-            var safe = Panel("Settings Safe Area", overlay, Color.clear, Vector2.zero, Vector2.one);
-            safe.gameObject.AddComponent<ScreenSafeArea>();
-            var card = Panel("Settings Card", safe, new Color32(251, 244, 222, 255), new Vector2(.17f, .09f), new Vector2(.83f, .91f));
-            var title = Label("Cài đặt", card, 36, new Vector2(.07f, .85f), new Vector2(.93f, .97f));
-            title.color = new Color32(29, 83, 65, 255);
+            settingsOverlay = Overlay("Settings Overlay", canvas, out var safe).gameObject;
+            var card = Panel("Settings Card", safe, Cream, new Vector2(.17f, .08f), new Vector2(.83f, .92f), Shapes.Rounded);
+            var title = Label("Cài đặt", card, 36, new Vector2(.07f, .85f), new Vector2(.93f, .97f), true);
+            title.color = DarkGreen;
             title.alignment = TextAnchor.MiddleCenter;
-            VolumeSlider("Nhạc nền", card, .65f, musicVolume, value => musicVolume = value);
-            VolumeSlider("Hiệu ứng âm thanh", card, .43f, effectsVolume, value => effectsVolume = value);
-            previewMusicButton = Button("Nghe thử nhạc", card, new Vector2(.07f, .28f), new Vector2(.48f, .38f), () =>
+            VolumeSlider("Nhạc nền", card, .65f, musicVolume, v => musicVolume = v);
+            VolumeSlider("Hiệu ứng âm thanh", card, .43f, effectsVolume, v => effectsVolume = v);
+            previewMusicButton = MakeButton("Nghe thử nhạc", card, new Vector2(.07f, .28f), new Vector2(.48f, .38f), () =>
             {
-                if (musicSource.isPlaying) musicSource.Stop(); else musicSource.Play();
-                previewMusicButton.GetComponentInChildren<Text>().text = musicSource.isPlaying ? "Dừng nghe thử" : "Nghe thử nhạc";
+                if (musicSource.isPlaying) musicSource.Stop(); else { musicSource.clip = forestMusic; musicSource.Play(); }
+                SetButtonText(previewMusicButton, musicSource.isPlaying ? "Dừng nghe thử" : "Nghe thử nhạc");
             });
-            Button("Thử âm báo", card, new Vector2(.52f, .28f), new Vector2(.93f, .38f), () => { effectSource.Stop(); effectSource.PlayOneShot(correctClip); });
-            motionButton = Button("", card, new Vector2(.07f, .15f), new Vector2(.66f, .25f), () =>
+            MakeButton("Thử âm báo", card, new Vector2(.52f, .28f), new Vector2(.93f, .38f), () => { effectSource.Stop(); effectSource.PlayOneShot(correctClip); });
+            motionButton = MakeButton("", card, new Vector2(.07f, .15f), new Vector2(.66f, .25f), () =>
             {
                 reduceMotion = !reduceMotion;
                 UpdateMotionLabel();
                 SaveSettings();
             });
             UpdateMotionLabel();
-            Button("Xong", card, new Vector2(.70f, .15f), new Vector2(.93f, .25f), CloseSettings);
+            MakeButton("Xong", card, new Vector2(.7f, .15f), new Vector2(.93f, .25f), CloseSettings);
             var note = Label("Nút Âm thanh: Tắt sẽ tắt cả nhạc và âm báo, kể cả nghe thử.", card, 18, new Vector2(.07f, .02f), new Vector2(.93f, .12f));
-            note.color = new Color32(43, 65, 57, 255);
+            note.color = BodyText;
             settingsOverlay.SetActive(false);
         }
 
-        private void VolumeSlider(string title, Transform parent, float y, float value, UnityEngine.Events.UnityAction<float> changed)
+        private void VolumeSlider(string title, Transform parent, float y, float value, Action<float> changed)
         {
             var label = Label(title + ": " + Mathf.RoundToInt(value * 100) + "%", parent, 25, new Vector2(.07f, y + .07f), new Vector2(.93f, y + .17f));
-            label.color = new Color32(43, 65, 57, 255);
-            var rect = Panel(title + " Slider", parent, new Color32(199, 208, 185, 255), new Vector2(.09f, y), new Vector2(.91f, y + .065f));
+            label.color = BodyText;
+            var rect = Panel(title + " Slider", parent, new Color32(199, 208, 185, 255), new Vector2(.09f, y), new Vector2(.91f, y + .065f), Shapes.Rounded);
             rect.GetComponent<Image>().raycastTarget = true;
-            var fill = Panel("Fill", rect, new Color32(87, 150, 108, 255), Vector2.zero, Vector2.one);
-            var handle = Panel("Handle", rect, new Color32(29, 83, 65, 255), Vector2.zero, Vector2.one);
-            handle.sizeDelta = new Vector2(30, 12);
+            var fillArea = Panel("Fill Area", rect, Color.clear, Vector2.zero, Vector2.one);
+            var fill = Panel("Fill", fillArea, new Color32(87, 150, 108, 255), Vector2.zero, Vector2.one, Shapes.Rounded);
+            var handleArea = Panel("Handle Area", rect, Color.clear, Vector2.zero, Vector2.one);
+            var handle = Panel("Handle", handleArea, DarkGreen, Vector2.zero, Vector2.one, Shapes.Circle);
+            handle.sizeDelta = new Vector2(34, 18);
             var slider = rect.gameObject.AddComponent<Slider>();
-            slider.fillRect = fill; slider.handleRect = handle;
+            slider.fillRect = fill;
+            slider.handleRect = handle;
             slider.targetGraphic = handle.GetComponent<Image>();
-            slider.minValue = 0; slider.maxValue = 1;
+            slider.minValue = 0;
+            slider.maxValue = 1;
             slider.SetValueWithoutNotify(value);
             slider.onValueChanged.AddListener(v =>
             {
                 changed(v);
                 label.text = title + ": " + Mathf.RoundToInt(v * 100) + "%";
                 ApplySoundSetting();
-                // Flush on closing the panel or pausing the app, not on every drag frame.
-                PlayerPrefs.SetFloat(SavePrefix + "MusicVolume", musicVolume);
-                PlayerPrefs.SetFloat(SavePrefix + "EffectsVolume", effectsVolume);
             });
         }
 
-        private void UpdateMotionLabel() => motionButton.GetComponentInChildren<Text>().text = reduceMotion ? "Giảm chuyển động: Bật" : "Giảm chuyển động: Tắt";
+        private void UpdateMotionLabel() => SetButtonText(motionButton, reduceMotion ? "Giảm chuyển động: Bật" : "Giảm chuyển động: Tắt");
 
         private void SaveSettings()
         {
@@ -291,49 +779,38 @@ namespace KnowledgeIsland
         private void CloseSettings()
         {
             SaveSettings();
-            musicSource.Stop(); effectSource.Stop();
-            previewMusicButton.GetComponentInChildren<Text>().text = "Nghe thử nhạc";
+            musicSource.Stop();
+            effectSource.Stop();
+            SetButtonText(previewMusicButton, "Nghe thử nhạc");
             settingsOverlay.SetActive(false);
             homeInteraction.interactable = homeInteraction.blocksRaycasts = true;
-            EventSystem.current?.SetSelectedGameObject(null);
-        }
-
-        private void OnApplicationPause(bool paused)
-        {
-            if (paused)
-            {
-                SaveSettings();
-                if (pauseOverlay != null) OpenPause();
-            }
+            ClearSelection();
         }
 
         private void BuildPause(Transform canvas)
         {
-            var overlay = Panel("Pause Overlay", canvas, new Color(0, .06f, .05f, .85f), Vector2.zero, Vector2.one);
-            overlay.GetComponent<Image>().raycastTarget = true;
-            pauseOverlay = overlay.gameObject;
-            var safe = Panel("Pause Safe Area", overlay, Color.clear, Vector2.zero, Vector2.one);
-            safe.gameObject.AddComponent<ScreenSafeArea>();
-            var card = Panel("Pause Card", safe, new Color32(251, 244, 222, 255), new Vector2(.23f, .22f), new Vector2(.77f, .78f));
-            var title = Label("Đang tạm dừng", card, 36, new Vector2(.07f, .73f), new Vector2(.93f, .93f));
-            title.color = new Color32(29, 83, 65, 255);
+            pauseOverlay = Overlay("Pause Overlay", canvas, out var safe).gameObject;
+            var card = Panel("Pause Card", safe, Cream, new Vector2(.23f, .22f), new Vector2(.77f, .78f), Shapes.Rounded);
+            var title = Label("Đang tạm dừng", card, 36, new Vector2(.07f, .73f), new Vector2(.93f, .93f), true);
+            title.color = DarkGreen;
             title.alignment = TextAnchor.MiddleCenter;
-            var note = Label("Tiếp tục để chơi tiếp từ chỗ đang dừng.\nVề trang chính sẽ hủy lượt đang chơi;\nsao và XP đã lưu vẫn được giữ.", card, 24, new Vector2(.07f, .39f), new Vector2(.93f, .73f));
-            note.color = new Color32(43, 65, 57, 255);
+            var note = Label("Tiếp tục để chơi tiếp từ chỗ đang dừng.\nVề trang chính sẽ hủy lượt đang chơi;\nsao, XP và điểm lưu boss vẫn được giữ.", card, 23, new Vector2(.07f, .39f), new Vector2(.93f, .73f));
+            note.color = BodyText;
             note.alignment = TextAnchor.MiddleCenter;
-            Button("Tiếp tục", card, new Vector2(.08f, .12f), new Vector2(.46f, .32f), ResumeGame);
-            Button("Về trang chính", card, new Vector2(.5f, .12f), new Vector2(.92f, .32f), ShowHome);
+            MakeButton("Tiếp tục", card, new Vector2(.08f, .12f), new Vector2(.46f, .32f), ResumeGame);
+            MakeButton("Về trang chính", card, new Vector2(.5f, .12f), new Vector2(.92f, .32f), ShowHome);
             pauseOverlay.SetActive(false);
         }
 
         private void OpenPause()
         {
             if (paused || !started || home.activeSelf || resultOverlay.activeSelf || guide.activeSelf) return;
+            if (phase != Phase.Learning && phase != Phase.Boss && phase != Phase.Boat) return;
             paused = true;
             musicSource.Pause();
             effectSource.Pause();
             pauseOverlay.SetActive(true);
-            EventSystem.current?.SetSelectedGameObject(null);
+            ClearSelection();
         }
 
         private void ResumeGame()
@@ -343,304 +820,205 @@ namespace KnowledgeIsland
             pauseOverlay.SetActive(false);
             musicSource.UnPause();
             effectSource.UnPause();
-            EventSystem.current?.SetSelectedGameObject(null);
+            ClearSelection();
         }
 
-        private int[] ReadBestStars()
+        // ================================================================ audio
+
+        private void SetupAudio()
         {
-            var values = new int[ProgressRules.PlannedStageCount];
-            for (int i = 0; i < values.Length; i++) values[i] = BestStars(i);
-            return values;
+            if (FindAnyObjectByType<AudioListener>() == null) Camera.main.gameObject.AddComponent<AudioListener>();
+            musicSource = gameObject.AddComponent<AudioSource>();
+            effectSource = gameObject.AddComponent<AudioSource>();
+            musicSource.playOnAwake = effectSource.playOnAwake = false;
+            musicSource.spatialBlend = effectSource.spatialBlend = 0;
+            musicSource.loop = true;
+            forestMusic = MakeMelody("Forest melody", new float[] { 261.63f, 329.63f, 392, 329.63f, 293.66f, 349.23f, 440, 349.23f, 261.63f, 329.63f, 392, 523.25f, 392, 329.63f, 293.66f, 0 }, .45f);
+            bossMusic = MakeMelody("Boss melody", new float[] { 220, 261.63f, 329.63f, 261.63f, 246.94f, 293.66f, 349.23f, 293.66f, 220, 261.63f, 329.63f, 392, 349.23f, 329.63f, 293.66f, 246.94f }, .26f);
+            boatMusic = MakeMelody("River melody", new float[] { 392, 440, 523.25f, 440, 392, 329.63f, 293.66f, 329.63f, 392, 440, 523.25f, 587.33f, 523.25f, 440, 392, 0 }, .3f);
+            correctClip = MakeMelody("Correct", new float[] { 523.25f, 659.25f, 783.99f }, .12f);
+            retryClip = MakeMelody("Try again", new float[] { 349.23f, 293.66f }, .16f);
+            completeClip = MakeMelody("Stage completed", new float[] { 523.25f, 659.25f, 783.99f, 659.25f, 783.99f, 1046.5f }, .21f);
+            failureClip = MakeMelody("Stage failed", new float[] { 392, 329.63f, 293.66f, 196 }, .25f);
+            xpClip = MakeMelody("XP earned", new float[] { 659.25f, 783.99f, 987.77f }, .13f);
+            levelUpClip = MakeMelody("Level up", new float[] { 523.25f, 659.25f, 783.99f, 1046.5f, 1318.5f }, .18f);
+            unlockClip = MakeMelody("Stage unlocked", new float[] { 392, 523.25f, 783.99f, 1046.5f }, .16f);
+            attackClip = MakeMelody("Knowledge star", new float[] { 880, 1174.66f, 1567.98f }, .07f);
+            bossHurtClip = MakeMelody("Boss hurt", new float[] { 330, 247 }, .1f, true);
+            playerHurtClip = MakeMelody("Explorer hurt", new float[] { 294, 220, 175 }, .1f, true);
+            splashClip = MakeMelody("Splash", new float[] { 180, 140 }, .09f, true);
+            pickupClip = MakeMelody("Pickup", new float[] { 784, 1046.5f }, .08f);
+            tearClip = MakeMelody("Web tear", new float[] { 660, 520 }, .05f, true);
+            roarClip = MakeMelody("Boss appears", new float[] { 147, 175, 220, 175 }, .17f, true);
+            musicSource.clip = forestMusic;
         }
 
-        private void ShowHome()
+        // Small original synthesized melodies: no downloaded audio assets needed.
+        private AudioClip MakeMelody(string clipName, float[] notes, float beat, bool buzzy = false)
         {
-            ClearAnswerBubble();
-            StopAllCoroutines();
-            paused = false;
-            pauseOverlay.SetActive(false);
-            started = false;
-            animating = false;
+            const int sampleRate = 22050;
+            int noteSamples = Mathf.RoundToInt(sampleRate * beat);
+            var samples = new float[noteSamples * notes.Length];
+            for (int note = 0; note < notes.Length; note++)
+                for (int i = 0; i < noteSamples; i++)
+                {
+                    float time = i / (float)sampleRate;
+                    float envelope = Mathf.Min(1, time / .015f) * Mathf.Clamp01((beat - time) / .08f);
+                    float phaseValue = 2 * Mathf.PI * notes[note] * time;
+                    float wave = buzzy
+                        ? .55f * Mathf.Sign(Mathf.Sin(phaseValue)) * .5f + .35f * Mathf.Sin(phaseValue)
+                        : .75f * Mathf.Sin(phaseValue) + .15f * Mathf.Sin(phaseValue * 2);
+                    samples[note * noteSamples + i] = wave * envelope;
+                }
+            var clip = AudioClip.Create(clipName, samples.Length, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private void PlayMusic(AudioClip clip)
+        {
+            if (musicSource.clip == clip && musicSource.isPlaying) return;
             musicSource.Stop();
-            effectSource.Stop();
-            guide.SetActive(false);
-            resultOverlay.SetActive(false);
-            home.SetActive(true);
-            int completed = 0, totalStars = 0;
-            for (int i = 0; i < levelButtons.Length; i++)
+            musicSource.clip = clip;
+            musicSource.Play();
+        }
+
+        private void Sfx(AudioClip clip)
+        {
+            if (clip != null) effectSource.PlayOneShot(clip);
+        }
+
+        private void ToggleSound()
+        {
+            muted = !muted;
+            PlayerPrefs.SetInt(SavePrefix + "Muted", muted ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplySoundSetting();
+        }
+
+        private void ApplySoundSetting()
+        {
+            musicSource.mute = effectSource.mute = muted;
+            effectSource.volume = effectsVolume;
+            string text = muted ? "Âm thanh: Tắt" : "Âm thanh: Bật";
+            if (soundButton != null) SetButtonText(soundButton, text);
+            if (homeSound != null) SetButtonText(homeSound, text);
+        }
+
+        // ================================================================ shared effects
+
+        // Waits the given time but stands still while paused or while the guide is open.
+        private IEnumerator Wait(float seconds)
+        {
+            for (float t = 0; t < seconds;)
             {
-                int best = BestStars(i);
-                totalStars += best;
-                if (best > 0) completed++;
-                bool unlocked = ProgressRules.IsUnlocked(ReadBestStars(), i, levelButtons.Length);
-                levelButtons[i].interactable = unlocked;
-                levelButtons[i].GetComponentInChildren<Text>().text = !unlocked ? "Khóa • Thắng màn " + i : best > 0 ? "Chơi lại • " + best + "/3 sao" : "Đã mở • Chơi ngay";
+                if (!GameplayPaused) t += Time.unscaledDeltaTime;
+                yield return null;
             }
-            int totalXp = ProgressRules.TotalXp(ReadBestStars());
-            homeProgress.text = "Cấp " + ProgressRules.Level(totalXp) + " • " + totalXp + " XP • " + totalXp % ProgressRules.XpPerLevel + "/300 tới cấp sau • " + completed + "/3 màn • " + totalStars + "/9 sao";
-            xpFill.anchorMax = new Vector2((totalXp % ProgressRules.XpPerLevel) / (float)ProgressRules.XpPerLevel, 1);
-            homeNotice.text = "Chọn một màn để bắt đầu. Thành tích được lưu trên thiết bị này.";
-            EventSystem.current?.SetSelectedGameObject(null);
         }
 
-        private void SelectLevel(int level)
+        private IEnumerator Tween(float seconds, Action<float> step)
         {
-            if (!ProgressRules.IsUnlocked(ReadBestStars(), level, levelButtons.Length)) return;
-            activeLevel = level;
-            stageTitle.text = guideTitle.text = levelTitles[level];
-            guideInstructions.text = level == 2
-                ? "Tìm số còn thiếu để giúp thỏ qua sông!\nChạm vào số thay cho dấu ? để phép tính đúng.\nMỗi câu đúng lắp thêm 1 tấm ván.\nSai đủ 5 lần trong cả màn thì cầu sẽ gãy!"
-                : "Sửa cầu để giúp thỏ qua sông nhé!\nĐọc phép tính rồi chạm vào đáp án đúng.\nMỗi câu đúng lắp thêm 1 tấm ván.\nSai đủ 5 lần trong cả màn thì cầu sẽ gãy!";
-            string[] prompts = level == 0 ? new[] { "2 + 3 = ?", "1 + 4 = ?", "4 + 4 = ?", "3 + 4 = ?", "6 + 3 = ?" } : new[] { "8 + 7 = ?", "16 - 7 = ?", "9 + 8 = ?", "20 - 6 = ?", "12 + 7 = ?" };
-            int[,] choices = level == 0 ? new int[,] { {4,5,6}, {5,4,6}, {6,9,8}, {8,7,6}, {9,8,10} } : new int[,] { {14,15,16}, {9,8,10}, {16,18,17}, {13,14,15}, {19,18,20} };
-            string[] tips = level == 0 ? new[] { "Đếm thêm 3 từ 2.", "Đếm thêm 4 từ 1.", "Đếm thêm 4 từ 4.", "Đếm thêm 4 từ 3.", "Đếm thêm 3 từ 6." } : new[] { "Tách 7 thành 2 và 5: 8 + 2 + 5.", "16 - 6 = 10, rồi bớt thêm 1.", "9 + 1 = 10, rồi thêm 7.", "20 - 5 = 15, rồi bớt thêm 1.", "12 + 5 = 17, rồi thêm 2." };
-            if (level == 2)
+            for (float t = 0; t < seconds;)
             {
-                prompts = new[] { "6 + ? = 10", "? + 5 = 13", "12 - ? = 7", "? - 4 = 5", "8 + ? = 14" };
-                choices = new int[,] { {3,4,5}, {8,7,9}, {4,6,5}, {8,9,10}, {6,5,7} };
-                tips = new[] { "Từ 6, đếm thêm bao nhiêu để tới 10?", "Lấy 13 bớt 5 để tìm số còn thiếu.", "Từ 7 tới 12 cách nhau bao nhiêu?", "Thêm lại 4 vào 5 để tìm số ban đầu.", "Từ 8, đếm thêm bao nhiêu để tới 14?" };
-            }
-            for (int i = 0; i < questions.Length; i++)
-            {
-                questions[i] = prompts[i]; hints[i] = tips[i];
-                for (int j = 0; j < 3; j++) options[i, j] = choices[i, j];
-            }
-            home.SetActive(false);
-            PrepareRound();
-        }
-
-        private void OpenGuide()
-        {
-            if (paused || home.activeSelf || resultOverlay.activeSelf) return;
-            guide.SetActive(true);
-            EventSystem.current?.SetSelectedGameObject(null);
-        }
-
-        private void PrepareRound()
-        {
-            ClearAnswerBubble();
-            StopAllCoroutines();
-            StartRound();
-            started = false;
-            musicSource.Stop();
-            foreach (var answer in answerButtons) answer.interactable = false;
-            OpenGuide();
-        }
-
-        private void BuildResultPanel(Transform canvas)
-        {
-            var overlay = Panel("Result Overlay", canvas, new Color(0, .06f, .05f, .85f), Vector2.zero, Vector2.one);
-            overlay.GetComponent<Image>().raycastTarget = true;
-            resultOverlay = overlay.gameObject;
-            var safe = Panel("Result Safe Area", overlay, Color.clear, Vector2.zero, Vector2.one);
-            safe.gameObject.AddComponent<ScreenSafeArea>();
-            var card = Panel("Result Card", safe, new Color32(251, 244, 222, 255), new Vector2(.2f, .13f), new Vector2(.8f, .87f));
-            resultTitle = Label("", card, 36, new Vector2(.06f, .79f), new Vector2(.94f, .94f));
-            resultTitle.color = new Color32(29, 83, 65, 255);
-            resultTitle.alignment = TextAnchor.MiddleCenter;
-            for (int i = 0; i < resultStars.Length; i++)
-            {
-                float x = .25f + i * .18f;
-                resultStars[i] = Label("★", card, 52, new Vector2(x, .59f), new Vector2(x + .14f, .78f));
-                resultStars[i].alignment = TextAnchor.MiddleCenter;
-            }
-            resultSummary = Label("", card, 26, new Vector2(.08f, .39f), new Vector2(.92f, .6f));
-            resultSummary.color = new Color32(43, 65, 57, 255);
-            resultSummary.alignment = TextAnchor.MiddleCenter;
-            resultMessage = Label("", card, 22, new Vector2(.08f, .25f), new Vector2(.92f, .39f));
-            resultMessage.color = new Color32(43, 65, 57, 255);
-            resultMessage.alignment = TextAnchor.MiddleCenter;
-            nextButton = Button("Chơi lại", card, new Vector2(.06f, .07f), new Vector2(.43f, .22f), RestartRound);
-            Button("Về trang chính", card, new Vector2(.47f, .07f), new Vector2(.94f, .22f), ShowHome);
-            resultOverlay.SetActive(false);
-        }
-
-        private void ShowResult()
-        {
-            ClearAnswerBubble();
-            int stars = ProgressRules.Stars(!failed, firstTryCorrect);
-            int completed = failed ? questionIndex : questions.Length;
-            if (!resultRecorded)
-            {
-                var best = ReadBestStars();
-                bool nextWasOpen = ProgressRules.IsUnlocked(best, activeLevel + 1, levelButtons.Length);
-                int previousLevel = ProgressRules.Level(ProgressRules.TotalXp(best));
-                awardedXp = ProgressRules.RecordResult(best, activeLevel, !failed, firstTryCorrect);
-                gainedLevel = ProgressRules.Level(ProgressRules.TotalXp(best)) > previousLevel;
-                openedNextStage = !failed && !nextWasOpen && ProgressRules.IsUnlocked(best, activeLevel + 1, levelButtons.Length);
-                if (!failed)
+                if (!GameplayPaused)
                 {
-                    PlayerPrefs.SetInt(SavePrefix + "Stars" + activeLevel, best[activeLevel]);
-                    PlayerPrefs.Save();
+                    t += Time.unscaledDeltaTime;
+                    step(Mathf.Clamp01(t / seconds));
                 }
-                resultRecorded = true;
+                yield return null;
             }
-            resultTitle.text = failed ? "Cầu đã gãy!" : "Vượt cầu thành công!";
-            resultSummary.text = "Vượt qua: " + completed + "/5 • Đúng lần đầu: " + firstTryCorrect + "/5\nSai: " + mistakes + "/5 • " + stars + "/3 sao • +" + awardedXp + " XP";
-            resultMessage.text = failed ? "Đừng nản nhé! Đọc kỹ câu hỏi và thử lại nào." : stars == 3 ? "Tuyệt vời! Em không sai câu nào!" : "Em làm được rồi! Thử lại để giành 3 sao nhé.";
-            if (!failed && awardedXp == 0) resultMessage.text = "Luyện tập để cải thiện sao! Màn đã nhận XP lần đầu.";
-            if (gainedLevel) resultMessage.text = "Lên cấp " + ProgressRules.Level(ProgressRules.TotalXp(ReadBestStars())) + "! Cùng tiếp tục khám phá nhé!";
-            for (int i = 0; i < resultStars.Length; i++)
-                resultStars[i].color = i < stars ? new Color32(207, 143, 26, 255) : new Color32(173, 179, 166, 255);
-            nextButton.gameObject.SetActive(true);
-            resultOverlay.SetActive(true);
-            EventSystem.current?.SetSelectedGameObject(null);
-            if (!failed && !rewardFeedbackStarted)
+            step(1);
+            while (GameplayPaused) yield return null;
+        }
+
+        private IEnumerator Pop(RectTransform target, float seconds)
+        {
+            yield return Tween(seconds, p => target.localScale = Vector3.one * (1 + .18f * Mathf.Sin(p * Mathf.PI)));
+            target.localScale = Vector3.one;
+        }
+
+        private IEnumerator Shake(RectTransform target, float seconds, float strength)
+        {
+            if (reduceMotion) yield break;
+            Vector2 origin = target.anchoredPosition;
+            yield return Tween(seconds, p => target.anchoredPosition = origin + new Vector2(Mathf.Sin(p * 60) * strength * (1 - p), 0));
+            target.anchoredPosition = origin;
+        }
+
+        private IEnumerator Flash(Image image, Color flash, float seconds)
+        {
+            if (image == null) yield break;
+            Color original = image.color;
+            yield return Tween(seconds, p => image.color = Color.Lerp(flash, original, p));
+            image.color = original;
+        }
+
+        // Small burst of coloured dots (leaves, sparks, splashes). Skipped with reduced motion.
+        private void Burst(RectTransform anchor, Color color, int count, Sprite sprite = null)
+        {
+            if (reduceMotion || anchor == null) return;
+            Vector2 center = WorldPoint(anchor);
+            for (int i = 0; i < count; i++)
             {
-                rewardFeedbackStarted = true;
-                StartCoroutine(RewardFeedback());
+                var dot = Panel("Particle", fxLayer != null ? fxLayer : worldRoot, color, new Vector2(.5f, .5f), new Vector2(.5f, .5f), sprite ? sprite : Shapes.Circle);
+                dot.sizeDelta = Vector2.one * UnityEngine.Random.Range(10f, 20f);
+                dot.anchoredPosition = center;
+                float angle = UnityEngine.Random.Range(0, Mathf.PI * 2), speed = UnityEngine.Random.Range(90f, 210f);
+                dot.gameObject.AddComponent<FxMotion>().Init(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed, -160, .6f, 200);
             }
         }
 
-        private IEnumerator RewardFeedback()
+        // Floating text such as "-1" above a character.
+        private void FloatText(RectTransform anchor, string text, Color color)
         {
-            // Wait for the victory melody; never overlap reward jingles with it.
-            while (effectSource.isPlaying) yield return null;
-            if (awardedXp > 0)
-                yield return RewardNotice("Nhận +" + awardedXp + " XP cho lần đầu hoàn thành!", xpClip);
-            if (gainedLevel)
-                yield return RewardNotice("Lên cấp " + ProgressRules.Level(ProgressRules.TotalXp(ReadBestStars())) + "! Em tiến bộ rồi!", levelUpClip);
-            if (openedNextStage)
-                yield return RewardNotice("Đã mở màn " + (activeLevel + 2) + " — " + levelTitles[activeLevel + 1], unlockClip);
-
-            if (openedNextStage)
-                resultMessage.text = "Màn " + (activeLevel + 2) + " đã mở. Về trang chính để chọn chơi nhé!";
-            else if (gainedLevel)
-                resultMessage.text = "Đã lên cấp " + ProgressRules.Level(ProgressRules.TotalXp(ReadBestStars())) + "! Thành tích đã được lưu.";
+            var label = Label(text, fxLayer != null ? fxLayer : worldRoot, 34, new Vector2(.5f, .5f), new Vector2(.5f, .5f), true);
+            label.rectTransform.sizeDelta = new Vector2(220, 60);
+            label.rectTransform.anchoredPosition = WorldPoint(anchor) + new Vector2(0, 60);
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = color;
+            label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .5f);
+            label.gameObject.AddComponent<FxMotion>().Init(new Vector2(0, reduceMotion ? 0 : 55), 0, 1f, 0, .5f);
         }
 
-        private IEnumerator RewardNotice(string message, AudioClip clip)
+        // Centre of a rect expressed in the coordinates of the fx layer (centre-anchored).
+        private Vector2 WorldPoint(RectTransform rect)
         {
-            resultMessage.text = message;
-            effectSource.PlayOneShot(clip);
-            // Keep text visible even when audio is muted; returning home cancels this coroutine.
-            yield return new WaitForSecondsRealtime(Mathf.Max(1.2f, clip.length + .15f));
-            while (effectSource.isPlaying) yield return null;
+            var parent = fxLayer != null ? fxLayer : worldRoot;
+            Vector3 world = rect.TransformPoint(rect.rect.center);
+            return parent.InverseTransformPoint(world);
         }
 
-        private void StartRound()
+        // Moves a projectile between two characters along an arc.
+        private IEnumerator Projectile(RectTransform from, RectTransform to, Color color, Sprite sprite, Vector2 size, float seconds, float arc, float spin)
         {
-            resultOverlay.SetActive(false);
-            started = true;
-            animating = false;
-            failed = false;
-            mistakes = 0;
-            firstTryCorrect = 0;
-            awardedXp = 0;
-            resultRecorded = gainedLevel = false;
-            openedNextStage = rewardFeedbackStarted = false;
-            UpdateMistakes();
-            effectSource.Stop();
-            bridgeRope.gameObject.SetActive(true);
-            explorer.anchoredPosition = Vector2.zero;
-            explorer.localScale = Vector3.one;
-            rabbitCrossing = false;
-            MoveRabbit(0);
-            rabbit.anchoredPosition = Vector2.zero;
-            if (!musicSource.isPlaying) musicSource.Play();
-            questionIndex = 0;
-            bridgeProgress.text = "Đã sửa: 0/5";
-            foreach (var plank in planks)
+            var parent = fxLayer != null ? fxLayer : worldRoot;
+            var shot = Panel("Projectile", parent, color, new Vector2(.5f, .5f), new Vector2(.5f, .5f), sprite);
+            shot.sizeDelta = size;
+            Vector2 a = WorldPoint(from), b = WorldPoint(to);
+            if (reduceMotion) { shot.anchoredPosition = b; yield return Wait(seconds * .5f); }
+            else yield return Tween(seconds, p =>
             {
-                plank.gameObject.SetActive(false);
-                plank.rectTransform.localScale = Vector3.one;
-                plank.color = new Color32(178, 123, 71, 255);
-                plank.rectTransform.anchoredPosition = Vector2.zero;
-                plank.rectTransform.localRotation = Quaternion.identity;
-            }
-            foreach (var answer in answerButtons)
-                ((RectTransform)answer.transform).anchoredPosition = Vector2.zero;
-            MoveExplorer(0);
-            ShowQuestion();
-        }
-
-        private void ShowQuestion()
-        {
-            questionMistakes = 0;
-            answered = false;
-            nextButton.gameObject.SetActive(false);
-            questionLabel.text = "Câu " + (questionIndex + 1) + "/" + questions.Length + "   •   " + questions[questionIndex];
-            for (int i = 0; i < 3; i++)
-            {
-                answerLabels[i].text = options[questionIndex, i].ToString();
-                answerButtons[i].interactable = true;
-                answerButtons[i].GetComponent<Image>().color = new Color32(231, 227, 200, 255);
-            }
-            RefreshStatus();
-        }
-
-        private void ChooseAnswer(int choice)
-        {
-            if (!started || failed || answered || animating || GameplayPaused) return;
-            ShowAnswerBubble(choice, choice == correct[questionIndex]);
-            if (choice != correct[questionIndex])
-            {
-                mistakes++;
-                questionMistakes++;
-                UpdateMistakes();
-                answerLabels[choice].text = options[questionIndex, choice] + " — Sai";
-                answerButtons[choice].GetComponent<Image>().color = new Color32(245, 190, 143, 255);
-                if (mistakes >= MaxMistakes)
-                {
-                    failed = true;
-                    StartCoroutine(BreakBridge());
-                    return;
-                }
-                status.text = WrongAnswerFeedback();
-                effectSource.PlayOneShot(retryClip);
-                StartCoroutine(RetryAnimation((RectTransform)answerButtons[choice].transform));
-                return;
-            }
-            answered = true;
-            if (questionMistakes == 0) firstTryCorrect++;
-            foreach (var button in answerButtons) button.interactable = false;
-            answerButtons[choice].GetComponent<Image>().color = new Color32(144, 205, 139, 255);
-            answerLabels[choice].text = options[questionIndex, choice] + " — Đúng";
-            effectSource.PlayOneShot(correctClip);
-            StartCoroutine(CrossBridge());
-        }
-
-        private void CreateBubbleSprite()
-        {
-            // Small nine-sliced rounded UI shape, generated once and reused.
-            const int size = 64;
-            const float radius = 16;
-            bubbleTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            bubbleTexture.name = "Answer Bubble Rounded Shape";
-            bubbleTexture.wrapMode = TextureWrapMode.Clamp;
-            var pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = Mathf.Max(Mathf.Abs(x + .5f - size / 2f) - (size / 2f - radius), 0);
-                    float dy = Mathf.Max(Mathf.Abs(y + .5f - size / 2f) - (size / 2f - radius), 0);
-                    pixels[y * size + x] = new Color(1, 1, 1, Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy)));
-                }
-            bubbleTexture.SetPixels(pixels);
-            bubbleTexture.Apply(false, true);
-            bubbleSprite = Sprite.Create(bubbleTexture, new Rect(0, 0, size, size), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(16, 16, 16, 16));
+                shot.anchoredPosition = Vector2.Lerp(a, b, p) + new Vector2(0, Mathf.Sin(p * Mathf.PI) * arc);
+                shot.localRotation = Quaternion.Euler(0, 0, spin * p);
+            });
+            Destroy(shot.gameObject);
         }
 
         private void ShowAnswerBubble(int choice, bool isCorrect)
         {
             ClearAnswerBubble();
-            var source = (RectTransform)answerButtons[choice].transform;
+            var source = answerRects[choice];
             Vector3 position = bubbleLayer.InverseTransformPoint(source.TransformPoint(new Vector3(source.rect.center.x, source.rect.yMax + 12, 0)));
-            var rect = Panel("Answer Feedback Bubble", bubbleLayer,
-                isCorrect ? new Color32(219, 249, 204, 255) : new Color32(255, 226, 191, 255),
-                new Vector2(.5f, .5f), new Vector2(.5f, .5f));
+            var rect = Panel("Answer Feedback Bubble", bubbleLayer, isCorrect ? new Color32(219, 249, 204, 255) : new Color32(255, 226, 191, 255), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Shapes.Rounded);
             rect.pivot = new Vector2(.5f, 0);
-            rect.sizeDelta = new Vector2(220, 56);
+            rect.sizeDelta = new Vector2(230, 58);
             rect.anchoredPosition = position;
-            var background = rect.GetComponent<Image>();
-            background.sprite = bubbleSprite;
-            background.type = Image.Type.Sliced;
-            var text = Label(isCorrect ? "Đúng rồi!" : "Thử lại nhé!", rect, 26, new Vector2(.05f, .08f), new Vector2(.95f, .92f));
+            var text = Label(isCorrect ? "Đúng rồi!" : "Thử lại nhé!", rect, 26, new Vector2(.05f, .08f), new Vector2(.95f, .92f), true);
             text.color = new Color32(35, 62, 48, 255);
             text.alignment = TextAnchor.MiddleCenter;
             var group = rect.gameObject.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            group.interactable = false;
+            group.blocksRaycasts = group.interactable = false;
             activeBubble = rect.gameObject;
             bubbleRoutine = StartCoroutine(AnimateAnswerBubble(rect, group));
         }
@@ -673,364 +1051,141 @@ namespace KnowledgeIsland
             activeBubble = null;
         }
 
-        private string WrongAnswerFeedback()
+        private IEnumerator ShakeAnswer(int choice)
         {
-            string remaining = " Còn " + (MaxMistakes - mistakes) + " lượt sai trước khi cầu gãy.";
-            return questionMistakes >= 2
-                ? "Gợi ý: " + hints[questionIndex] + remaining
-                : "Chưa đúng. Em thử tính lại nhé!" + remaining;
-        }
-
-        private void RefreshStatus()
-        {
-            if (rabbitCrossing)
-            {
-                status.text = "Cầu đã sửa xong! Bạn thỏ đang qua sông.";
-                return;
-            }
-            if (failed)
-            {
-                questionLabel.text = "Cầu đã gãy! Màn chơi thất bại.";
-                status.text = "Em đã trả lời sai 5 lần. Nhấn Chơi lại để thử lần nữa nhé!";
-                return;
-            }
-            if (animating)
-            {
-                status.text = answered ? "Chính xác! Cùng tiến qua cầu nhé!" : WrongAnswerFeedback();
-                return;
-            }
-            if (answered && questionIndex == questions.Length - 1)
-            {
-                questionLabel.text = "Hoàn thành! Em đã vượt qua cây cầu!";
-                status.text = "Giỏi lắm! Em đã giải đúng cả 5 câu hỏi.";
-            }
-            else status.text = answered ? "Chính xác! Chuẩn bị câu tiếp theo nhé." : questionMistakes > 0 ? WrongAnswerFeedback() : "Chạm vào đáp án đúng để tiến qua cầu.";
-        }
-
-        private void RestartRound()
-        {
-            if (animating || GameplayPaused) return;
-            if (failed || (answered && questionIndex == questions.Length - 1)) PrepareRound();
-        }
-
-        private void MoveExplorer(float progress)
-        {
-            float x = Mathf.Lerp(.24f, .74f, progress);
-            explorer.anchorMin = explorer.anchorMax = new Vector2(x, .39f);
-        }
-
-        private RectTransform CharacterRoot(string name, Transform parent, Vector2 size)
-        {
-            var root = Panel(name, parent, Color.clear, Vector2.zero, Vector2.zero);
-            root.pivot = new Vector2(.5f, 0);
-            root.sizeDelta = size;
-            return root;
-        }
-
-        // Original block-style prototype characters built from UI shapes.
-        private void BuildCharacters(Transform parent)
-        {
-            explorer = CharacterRoot("Little Explorer", parent, new Vector2(58, 82));
-            var skin = new Color32(244, 191, 139, 255);
-            var boots = new Color32(78, 56, 46, 255);
-            Panel("Backpack", explorer, new Color32(144, 95, 57, 255), new Vector2(.05f, .25f), new Vector2(.29f, .65f));
-            Panel("Left Boot", explorer, boots, new Vector2(.23f, 0), new Vector2(.46f, .17f));
-            Panel("Right Boot", explorer, boots, new Vector2(.57f, 0), new Vector2(.8f, .17f));
-            Panel("Trousers", explorer, new Color32(55, 90, 100, 255), new Vector2(.24f, .14f), new Vector2(.78f, .34f));
-            Panel("Shirt", explorer, new Color32(239, 179, 56, 255), new Vector2(.2f, .30f), new Vector2(.82f, .62f));
-            Panel("Left Hand", explorer, skin, new Vector2(.09f, .3f), new Vector2(.23f, .53f));
-            Panel("Right Hand", explorer, skin, new Vector2(.8f, .3f), new Vector2(.94f, .53f));
-            Panel("Face", explorer, skin, new Vector2(.24f, .59f), new Vector2(.8f, .87f));
-            Panel("Hat Crown", explorer, new Color32(204, 151, 80, 255), new Vector2(.18f, .83f), new Vector2(.84f, 1));
-            Panel("Hat Brim", explorer, new Color32(240, 204, 128, 255), new Vector2(.04f, .8f), new Vector2(.98f, .87f));
-            Panel("Left Eye", explorer, boots, new Vector2(.36f, .72f), new Vector2(.43f, .77f));
-            Panel("Right Eye", explorer, boots, new Vector2(.64f, .72f), new Vector2(.71f, .77f));
-            Panel("Smile", explorer, boots, new Vector2(.47f, .64f), new Vector2(.62f, .67f));
-            rabbit = CharacterRoot("Rabbit Friend", parent, new Vector2(50, 74));
-            var fur = new Color32(255, 246, 226, 255);
-            var pink = new Color32(236, 159, 164, 255);
-            Panel("Tail", rabbit, fur, new Vector2(.02f, .15f), new Vector2(.23f, .31f));
-            Panel("Body", rabbit, fur, new Vector2(.16f, .1f), new Vector2(.79f, .48f));
-            Panel("Left Paw", rabbit, pink, new Vector2(.17f, 0), new Vector2(.42f, .11f));
-            Panel("Right Paw", rabbit, pink, new Vector2(.57f, 0), new Vector2(.88f, .11f));
-            Panel("Left Ear", rabbit, fur, new Vector2(.26f, .65f), new Vector2(.43f, 1));
-            Panel("Right Ear", rabbit, fur, new Vector2(.6f, .65f), new Vector2(.77f, 1));
-            Panel("Left Ear Inner", rabbit, pink, new Vector2(.3f, .73f), new Vector2(.39f, .95f));
-            Panel("Right Ear Inner", rabbit, pink, new Vector2(.64f, .73f), new Vector2(.73f, .95f));
-            Panel("Head", rabbit, fur, new Vector2(.15f, .38f), new Vector2(.87f, .73f));
-            Panel("Scarf", rabbit, new Color32(92, 173, 188, 255), new Vector2(.2f, .34f), new Vector2(.83f, .4f));
-            Panel("Left Eye", rabbit, boots, new Vector2(.31f, .57f), new Vector2(.39f, .63f));
-            Panel("Right Eye", rabbit, boots, new Vector2(.65f, .57f), new Vector2(.73f, .63f));
-            Panel("Nose", rabbit, pink, new Vector2(.47f, .48f), new Vector2(.58f, .54f));
-            MoveExplorer(0);
-            MoveRabbit(0);
-        }
-
-        private void MoveRabbit(float progress)
-        {
-            rabbit.anchorMin = rabbit.anchorMax = new Vector2(Mathf.Lerp(.16f, .84f, progress), .39f);
-        }
-
-        private IEnumerator RabbitCrossesBridge()
-        {
-            rabbitCrossing = true;
-            RefreshStatus();
-            for (float t = 0; t < 1.6f;)
-            {
-                if (!GameplayPaused)
-                {
-                    t += Time.unscaledDeltaTime;
-                    float progress = Mathf.Clamp01(t / 1.6f);
-                    MoveRabbit(reduceMotion ? 1 : progress);
-                    rabbit.anchoredPosition = reduceMotion ? Vector2.zero : new Vector2(0, Mathf.Abs(Mathf.Sin(progress * Mathf.PI * 6)) * 10);
-                }
-                yield return null;
-            }
-            while (GameplayPaused) yield return null;
-            MoveRabbit(1);
-            rabbit.anchoredPosition = Vector2.zero;
-            while (GameplayPaused) yield return null;
-            rabbitCrossing = false;
-        }
-
-        private void UpdateMistakes()
-        {
-            mistakesLabel.text = "Số lần sai: " + mistakes + "/" + MaxMistakes;
-            mistakesLabel.color = mistakes >= MaxMistakes - 1
-                ? new Color32(255, 185, 137, 255) : new Color32(249, 243, 221, 255);
-        }
-
-        private IEnumerator BreakBridge()
-        {
-            animating = true;
-            foreach (var button in answerButtons) button.interactable = false;
-            nextButton.gameObject.SetActive(false);
-            musicSource.Stop();
-            effectSource.Stop();
-            effectSource.PlayOneShot(failureClip);
-            bridgeRope.gameObject.SetActive(false);
-            RefreshStatus();
-            for (float t = 0; t < 1.1f;)
-            {
-                if (!GameplayPaused)
-                {
-                    t += Time.unscaledDeltaTime;
-                    for (int i = 0; i < planks.Length; i++)
-                    {
-                        float fall = Mathf.Clamp01((t - i * .035f) / .75f);
-                        var rect = planks[i].rectTransform;
-                        rect.anchoredPosition = new Vector2((i - (planks.Length - 1) / 2f) * fall * 12, -200 * fall * fall);
-                        rect.localRotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 50 : -50) * fall);
-                        var color = planks[i].color;
-                        color.a = 1 - fall;
-                        if (reduceMotion) { rect.anchoredPosition = Vector2.zero; rect.localRotation = Quaternion.identity; color.a = 0; }
-                        planks[i].color = color;
-                    }
-                    // Keep the player marker safe on the bank while the bridge collapses.
-                    MoveExplorer(reduceMotion ? 0 : Mathf.Lerp(questionIndex / (float)questions.Length, 0, Mathf.Clamp01(t / .6f)));
-                }
-                yield return null;
-            }
-            MoveExplorer(0);
-            while (GameplayPaused) yield return null;
-            animating = false;
-            nextButton.GetComponentInChildren<Text>().text = "Chơi lại";
-            ShowResult();
-        }
-
-        private IEnumerator RetryAnimation(RectTransform target)
-        {
-            animating = true;
-            foreach (var button in answerButtons) button.interactable = false;
-            for (float t = 0; t < .35f;)
-            {
-                if (!GameplayPaused)
-                {
-                    t += Time.unscaledDeltaTime;
-                    target.anchoredPosition = reduceMotion ? Vector2.zero : new Vector2(Mathf.Sin(t * 55) * 7 * (1 - Mathf.Clamp01(t / .35f)), 0);
-                }
-                yield return null;
-            }
-            while (GameplayPaused) yield return null;
+            var target = answerRects[choice];
+            if (!reduceMotion)
+                yield return Tween(.35f, t => target.anchoredPosition = new Vector2(Mathf.Sin(t * .35f * 55) * 7 * (1 - t), 0));
+            else yield return Wait(.35f);
             target.anchoredPosition = Vector2.zero;
-            foreach (var button in answerButtons) button.interactable = true;
-            animating = false;
         }
 
-        private IEnumerator CrossBridge()
+        // ================================================================ UI helpers
+
+        private static void ClearSelection() => EventSystem.current?.SetSelectedGameObject(null);
+
+        private static void SetAnchors(RectTransform rect, Vector2 min, Vector2 max)
         {
-            animating = true;
-            status.text = "Chính xác! Cùng tiến qua cầu nhé!";
-            float start = questionIndex / (float)questions.Length;
-            float end = (questionIndex + 1f) / questions.Length;
-            var newPlank = planks[questionIndex];
-            newPlank.gameObject.SetActive(true);
-            newPlank.color = new Color32(243, 202, 105, 255);
-            for (float t = 0; t < .8f;)
-            {
-                if (!GameplayPaused)
-                {
-                    t += Time.unscaledDeltaTime;
-                    float fraction = Mathf.Clamp01(t / .8f);
-                    MoveExplorer(reduceMotion ? end : Mathf.Lerp(start, end, Mathf.SmoothStep(0, 1, fraction)));
-                    explorer.anchoredPosition = reduceMotion ? Vector2.zero : new Vector2(0, Mathf.Sin(fraction * Mathf.PI * 2) * 12);
-                    newPlank.rectTransform.anchoredPosition = reduceMotion ? Vector2.zero : new Vector2(0, 45 * (1 - Mathf.Clamp01(fraction * 2)));
-                }
-                yield return null;
-            }
-            while (GameplayPaused) yield return null;
-            MoveExplorer(end);
-            newPlank.rectTransform.anchoredPosition = Vector2.zero;
-            bridgeProgress.text = "Đã sửa: " + (questionIndex + 1) + "/" + planks.Length;
-            explorer.anchoredPosition = Vector2.zero;
-            if (questionIndex == questions.Length - 1)
-            {
-                yield return RabbitCrossesBridge();
-                musicSource.Stop();
-                effectSource.PlayOneShot(completeClip);
-                for (float t = 0; t < .65f;)
-                {
-                    if (!GameplayPaused)
-                    {
-                        t += Time.unscaledDeltaTime;
-                        explorer.localScale = reduceMotion ? Vector3.one : Vector3.one * (1 + .22f * Mathf.Sin(Mathf.Clamp01(t / .65f) * Mathf.PI));
-                    }
-                    yield return null;
-                }
-                explorer.localScale = Vector3.one;
-            }
-            // Advance only after movement finishes; the last question stays on the result.
-            while (GameplayPaused) yield return null;
-            animating = false;
-            if (questionIndex < questions.Length - 1)
-            {
-                questionIndex++;
-                ShowQuestion();
-            }
-            else
-            {
-                RefreshStatus();
-                ShowResult();
-            }
+            rect.anchorMin = min;
+            rect.anchorMax = max;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
 
-        private void SetupAudio()
+        private static void SetButtonText(Button button, string text) => button.GetComponentInChildren<Text>().text = text;
+
+        private RectTransform Overlay(string name, Transform canvas, out RectTransform safe)
         {
-            if (FindAnyObjectByType<AudioListener>() == null) Camera.main.gameObject.AddComponent<AudioListener>();
-            musicSource = gameObject.AddComponent<AudioSource>();
-            effectSource = gameObject.AddComponent<AudioSource>();
-            musicSource.playOnAwake = effectSource.playOnAwake = false;
-            musicSource.spatialBlend = effectSource.spatialBlend = 0;
-            musicSource.loop = true;
-            musicSource.volume = .12f;
-            effectSource.volume = .35f;
-            musicClip = MakeMelody("Forest melody", new float[] { 261.63f, 329.63f, 392, 329.63f, 293.66f, 349.23f, 440, 349.23f, 261.63f, 329.63f, 392, 523.25f, 392, 329.63f, 293.66f, 0 }, .45f);
-            correctClip = MakeMelody("Correct", new float[] { 523.25f, 659.25f, 783.99f }, .12f);
-            retryClip = MakeMelody("Try again", new float[] { 349.23f, 293.66f }, .16f);
-            completeClip = MakeMelody("Bridge completed", new float[] { 523.25f, 659.25f, 783.99f, 659.25f, 783.99f, 1046.5f }, .21f);
-            musicSource.clip = musicClip;
-            failureClip = MakeMelody("Bridge broken", new float[] { 392, 329.63f, 293.66f, 196 }, .25f);
-            xpClip = MakeMelody("XP earned", new float[] { 659.25f, 783.99f, 987.77f }, .13f);
-            levelUpClip = MakeMelody("Character level up", new float[] { 523.25f, 659.25f, 783.99f, 1046.5f, 1318.5f }, .18f);
-            unlockClip = MakeMelody("Stage unlocked", new float[] { 392, 523.25f, 783.99f, 1046.5f }, .16f);
+            var overlay = Panel(name, canvas, new Color(0, .06f, .05f, .82f), Vector2.zero, Vector2.one);
+            overlay.GetComponent<Image>().raycastTarget = true;
+            safe = Panel(name + " Safe Area", overlay, Color.clear, Vector2.zero, Vector2.one);
+            safe.gameObject.AddComponent<ScreenSafeArea>();
+            return overlay;
         }
 
-        // Small original synthesized melodies: no downloaded audio assets needed.
-        private AudioClip MakeMelody(string clipName, float[] notes, float beat)
-        {
-            const int sampleRate = 22050;
-            int noteSamples = Mathf.RoundToInt(sampleRate * beat);
-            var samples = new float[noteSamples * notes.Length];
-            for (int note = 0; note < notes.Length; note++)
-            {
-                for (int i = 0; i < noteSamples; i++)
-                {
-                    float time = i / (float)sampleRate;
-                    float envelope = Mathf.Min(1, time / .015f) * Mathf.Clamp01((beat - time) / .08f);
-                    float phase = 2 * Mathf.PI * notes[note] * time;
-                    samples[note * noteSamples + i] = (.75f * Mathf.Sin(phase) + .15f * Mathf.Sin(phase * 2)) * envelope;
-                }
-            }
-            var clip = AudioClip.Create(clipName, samples.Length, 1, sampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        private void ToggleSound()
-        {
-            muted = !muted;
-            PlayerPrefs.SetInt(SavePrefix + "Muted", muted ? 1 : 0);
-            PlayerPrefs.Save();
-            ApplySoundSetting();
-        }
-
-        private void ApplySoundSetting()
-        {
-            musicSource.mute = effectSource.mute = muted;
-            effectSource.volume = effectsVolume;
-            soundButton.GetComponentInChildren<Text>().text = muted ? "Âm thanh: Tắt" : "Âm thanh: Bật";
-            if (homeSound != null) homeSound.GetComponentInChildren<Text>().text = muted ? "Âm thanh: Tắt" : "Âm thanh: Bật";
-        }
-
-        private void Update()
-        {
-            if (musicSource != null) musicSource.volume = musicVolume * (guide != null && guide.activeSelf ? 1f / 3f : 1f);
-        }
-
-        private void OnDestroy()
-        {
-            if (bubbleSprite != null) Destroy(bubbleSprite);
-            if (bubbleTexture != null) Destroy(bubbleTexture);
-            SaveSettings();
-            if (musicSource != null) musicSource.Stop();
-            if (effectSource != null) effectSource.Stop();
-            if (musicClip != null) Destroy(musicClip);
-            if (correctClip != null) Destroy(correctClip);
-            if (retryClip != null) Destroy(retryClip);
-            if (completeClip != null) Destroy(completeClip);
-            if (failureClip != null) Destroy(failureClip);
-            if (xpClip != null) Destroy(xpClip);
-            if (levelUpClip != null) Destroy(levelUpClip);
-            if (unlockClip != null) Destroy(unlockClip);
-        }
-
-        private RectTransform Panel(string name, Transform parent, Color color, Vector2 min, Vector2 max)
+        private RectTransform Panel(string name, Transform parent, Color color, Vector2 min, Vector2 max, Sprite sprite = null)
         {
             var obj = new GameObject(name, typeof(RectTransform), typeof(Image));
             obj.transform.SetParent(parent, false);
             var rect = (RectTransform)obj.transform;
-            rect.anchorMin = min; rect.anchorMax = max;
+            rect.anchorMin = min;
+            rect.anchorMax = max;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
-            obj.GetComponent<Image>().color = color;
-            obj.GetComponent<Image>().raycastTarget = name == "Introduction Overlay";
+            var image = obj.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.type = sprite.border.sqrMagnitude > 0 ? Image.Type.Sliced : Image.Type.Simple;
+            }
             return rect;
         }
 
-        private Text Label(string value, Transform parent, int size, Vector2 min, Vector2 max)
+        // A centred shape of fixed size inside a parent (size in canvas units, position in parent units).
+        private RectTransform Part(string name, Transform parent, Color color, Sprite sprite, Vector2 position, Vector2 size, float rotation = 0)
+        {
+            var rect = Panel(name, parent, color, new Vector2(.5f, .5f), new Vector2(.5f, .5f), sprite);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+            rect.localRotation = Quaternion.Euler(0, 0, rotation);
+            return rect;
+        }
+
+        private Text Label(string value, Transform parent, int size, Vector2 min, Vector2 max, bool bold = false)
         {
             var obj = new GameObject("Text", typeof(RectTransform), typeof(Text));
             obj.transform.SetParent(parent, false);
             var rect = (RectTransform)obj.transform;
-            rect.anchorMin = min; rect.anchorMax = max;
+            rect.anchorMin = min;
+            rect.anchorMax = max;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             var text = obj.GetComponent<Text>();
-            text.font = font; text.text = value; text.fontSize = size;
-            text.color = new Color32(249, 243, 221, 255);
+            text.font = bold ? boldFont : font;
+            text.text = value;
+            text.fontSize = size;
+            text.color = LightText;
             text.alignment = TextAnchor.MiddleLeft;
             text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 16; text.resizeTextMaxSize = size;
+            text.resizeTextMinSize = 14;
+            text.resizeTextMaxSize = size;
             text.raycastTarget = false;
             return text;
         }
 
-        private Button Button(string title, Transform parent, Vector2 min, Vector2 max, UnityEngine.Events.UnityAction action)
+        private Button MakeButton(string title, Transform parent, Vector2 min, Vector2 max, UnityEngine.Events.UnityAction action)
         {
-            var rect = Panel(title, parent, new Color32(41, 112, 81, 255), min, max);
-            var image = rect.GetComponent<Image>(); image.raycastTarget = true;
-            var button = rect.gameObject.AddComponent<Button>(); button.targetGraphic = image;
+            var rect = Panel(title, parent, ButtonGreen, min, max, Shapes.Rounded);
+            rect.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
+            var image = rect.GetComponent<Image>();
+            image.raycastTarget = true;
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            var colors = button.colors;
+            colors.disabledColor = new Color(.62f, .7f, .64f, .75f);
+            colors.pressedColor = new Color(.8f, .9f, .82f, 1);
+            button.colors = colors;
             button.onClick.AddListener(action);
-            Label(title, rect, 27, new Vector2(.03f, .05f), new Vector2(.97f, .95f)).alignment = TextAnchor.MiddleCenter;
+            Label(title, rect, 26, new Vector2(.04f, .06f), new Vector2(.96f, .94f), true).alignment = TextAnchor.MiddleCenter;
             return button;
+        }
+    }
+
+    // Self-contained cosmetic motion (particles, floating text): moves, fades and destroys itself,
+    // so stopping the game's coroutines never leaves effects frozen on screen.
+    public sealed class FxMotion : MonoBehaviour
+    {
+        private Vector2 start, velocity;
+        private float gravity, duration, spin, fadeFrom, elapsed;
+        private Graphic graphic;
+        private Color color;
+
+        public void Init(Vector2 velocity, float gravity, float duration, float spin, float fadeFrom = 0)
+        {
+            var rect = (RectTransform)transform;
+            start = rect.anchoredPosition;
+            this.velocity = velocity;
+            this.gravity = gravity;
+            this.duration = Mathf.Max(.05f, duration);
+            this.spin = spin;
+            this.fadeFrom = fadeFrom;
+            graphic = GetComponent<Graphic>();
+            color = graphic != null ? graphic.color : Color.white;
+        }
+
+        private void Update()
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(elapsed / duration);
+            var rect = (RectTransform)transform;
+            rect.anchoredPosition = start + velocity * p + new Vector2(0, gravity * p * p);
+            rect.localRotation = Quaternion.Euler(0, 0, spin * p);
+            if (graphic != null)
+            {
+                var c = color;
+                c.a = color.a * (1 - Mathf.Clamp01((p - fadeFrom) / Mathf.Max(.01f, 1 - fadeFrom)));
+                graphic.color = c;
+            }
+            if (p >= 1) Destroy(gameObject);
         }
     }
 
@@ -1038,16 +1193,17 @@ namespace KnowledgeIsland
     {
         private Rect previous;
         private Vector2Int dimensions;
+
         private void Update()
         {
             var area = Screen.safeArea;
             var current = new Vector2Int(Screen.width, Screen.height);
             if (area == previous && dimensions == current) return;
-            previous = area; dimensions = current;
+            previous = area;
+            dimensions = current;
             var rect = (RectTransform)transform;
             rect.anchorMin = new Vector2(area.xMin / Screen.width, area.yMin / Screen.height);
             rect.anchorMax = new Vector2(area.xMax / Screen.width, area.yMax / Screen.height);
         }
     }
 }
-

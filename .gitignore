@@ -37,3 +37,6 @@ mono_crash.*
 
 # Agent scratch (outside Assets)
 /AgentScripts/
+
+# Build temp output
+/.utmp/
