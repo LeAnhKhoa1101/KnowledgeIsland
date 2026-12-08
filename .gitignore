@@ -9,12 +9,12 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 
-# IDE / OS
+# IDE / OS (Unity regenerates its .csproj/.sln; the server projects are kept)
 .vs/
 .vscode/
 .idea/
-*.csproj
-*.sln
+/*.csproj
+/*.sln
 *.slnx
 *.suo
 *.user
@@ -35,8 +35,14 @@ sysinfo.txt
 crashlytics-build.properties
 mono_crash.*
 
-# Agent scratch (outside Assets)
+# Agent scratch and test tooling outside Assets (screenshots, probes)
 /AgentScripts/
-
-# Build temp output
 /.utmp/
+
+# Backend / ML
+**/bin/
+**/obj/
+Server/.env
+**/localdata/
+ML/data/
+*.log

@@ -1,0 +1,38 @@
+# Knowledge Island backend: progress API (public, port 8080) + sketch recognizer (internal only).
+#   cd Server
+#   copy .env.example .env     (then put a long random KI_TOKEN_SECRET in .env)
+#   docker compose up -d --build
+#   docker compose ps          (both services should become "healthy")
+#   docker compose down        (data stays in the progress-data volume)
+name: knowledge-island
+services:
+  progress-api:
+    build:
+      context: ..
+      dockerfile: Server/ProgressApi/Dockerfile
+    image: knowledge-island/progress-api:1.0
+    ports:
+      - "8080:8080"
+    environment:
+      KI_TOKEN_SECRET: ${KI_TOKEN_SECRET:?Set KI_TOKEN_SECRET in Server/.env (see .env.example)}
+      KI_RECOGNIZER_URL: http://recognizer:8081
+      ASPNETCORE_ENVIRONMENT: Production
+    volumes:
+      - progress-data:/data
+    depends_on:
+      recognizer:
+        condition: service_healthy
+    restart: unless-stopped
+
+  recognizer:
+    build:
+      context: ..
+      dockerfile: Server/Recognizer/Dockerfile
+    image: knowledge-island/recognizer:1.0
+    # Not published to the host: only progress-api talks to it, over the compose network.
+    expose:
+      - "8081"
+    restart: unless-stopped
+
+volumes:
+  progress-data:

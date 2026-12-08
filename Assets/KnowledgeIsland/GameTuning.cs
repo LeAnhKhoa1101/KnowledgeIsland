@@ -19,7 +19,7 @@ namespace KnowledgeIsland
         [Range(1, 10)] public int maxMistakes = 5;
         [Tooltip("Số đáp án mỗi câu (2–4).")]
         [Range(2, 4)] public int optionCount = 3;
-        [Tooltip("Giây cho mỗi câu ở phần học tập. 0 = không giới hạn (màn 3 dùng 20 giây).")]
+        [Tooltip("Giây cho mỗi câu ở phần học tập. 0 = không giới hạn (mặc định: màn 1–2: 25, màn 3: 20, màn 4–5: 30 giây).")]
         [Range(0, 60)] public float secondsPerQuestion = 0;
 
         public StageTuning() { }
@@ -114,11 +114,11 @@ namespace KnowledgeIsland
         {
             return new[]
             {
-                new StageTuning("Cây cầu trong rừng", 1, 5, 5, 3, 0),
-                new StageTuning("Phá bụi rậm mở đường", 2, 5, 6, 3, 0),
+                new StageTuning("Cây cầu trong rừng", 1, 5, 5, 3, 25),
+                new StageTuning("Phá bụi rậm mở đường", 2, 5, 6, 3, 25),
                 new StageTuning("Đu dây giữa các cây", 3, 5, 5, 3, 20),
-                new StageTuning("Cuộc tấn công của bầy kiến", 4, 5, 5, 3, 0),
-                new StageTuning("Bầy chim hung ác", 5, 6, 5, 4, 0),
+                new StageTuning("Cuộc tấn công của bầy kiến", 4, 5, 5, 3, 30),
+                new StageTuning("Bầy chim hung ác", 5, 6, 5, 4, 30),
                 new StageTuning("Chèo thuyền vượt sông", 6, 8, 3, 2, 0)
             };
         }

@@ -1,0 +1,8 @@
+# Only the backend sources and the trained model are sent to the Docker build.
+*
+!Server/
+!ML/model/
+**/bin/
+**/obj/
+**/localdata/
+Server/.env

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce889f9a3587a5748ac71708e9057b32, type: 3}
+  m_Name: dragon_warrior
+  m_EditorClassIdentifier: Assembly-CSharp::KnowledgeIsland.SkinData
+  id: dragon_warrior
+  displayName: "Chi\u1EBFn binh r\u1ED3ng"
+  description: "Gi\xE1p v\u1EA3y r\u1ED3ng \u0111\u1ECF, m\u0169 s\u1EEBng r\u1ED3ng v\xE0 \xE1o cho\xE0ng l\u1EEDa. Ph\u1EA7n th\u01B0\u1EDFng cho ng\u01B0\u1EDDi chinh ph\u1EE5c Boss cu\u1ED1i!"
+  price: 1500
+  requirement: 1
+  shirt: {r: 0.78431374, g: 0.21176471, b: 0.15686275, a: 1}
+  trousers: {r: 0.27450982, g: 0.15686275, b: 0.14117648, a: 1}
+  boots: {r: 0.19607843, g: 0.11764706, b: 0.101960786, a: 1}
+  backpack: {r: 0.47058824, g: 0.15686275, b: 0.11764706, a: 1}
+  headMain: {r: 0.7294118, g: 0.17254902, b: 0.14117648, a: 1}
+  headTrim: {r: 1, g: 0.78431374, b: 0.27450982, a: 1}
+  accent: {r: 1, g: 0.76862746, b: 0.23529412, a: 1}
+  headgear: 5
+  cape: 1
+  capeColor: {r: 0.54901963, g: 0.09411765, b: 0.078431375, a: 1}
+  sparkles: 1
+  aura: {r: 1, g: 0.5, b: 0.2, a: 0.4}

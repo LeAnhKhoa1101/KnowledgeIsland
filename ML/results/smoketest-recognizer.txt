@@ -1,0 +1,8 @@
+crocodile  (expect crocodile) 188/200 correct
+spider     (expect spider   ) 187/200 correct
+monkey     (expect monkey   ) 193/200 correct
+ant        (expect ant      ) 191/200 correct
+bird       (expect bird     ) 183/200 correct
+house      (expect other    ) 197/200 correct
+tree       (expect other    ) 193/200 correct
+TOTAL 1332/1400 correct (95.1 %), accepted 986 of which correct 937, failures 0, median service time 2 ms

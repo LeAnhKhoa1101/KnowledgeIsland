@@ -49,6 +49,7 @@ namespace KnowledgeIsland
             phase = Phase.Boat;
             started = failed = animating = paused = boatEnded = dragging = false;
             ResetRoundRewards();
+            StartRoundItems();
             musicSource.Stop();
             effectSource.Stop();
             deck = new QuestionDeck(System.Environment.TickCount ^ 6151);
@@ -96,6 +97,7 @@ namespace KnowledgeIsland
         {
             boatQuestionId++;
             boatWrongThisQuestion = 0;
+            NewQuestionForItems();
             missedNotice = false;
             current = deck.Next(boat.difficulty, 2);
             questionLabel.text = "Câu " + (boatCorrect + 1) + "/" + boat.questionsToWin + "\n" + current.Prompt;
@@ -123,7 +125,9 @@ namespace KnowledgeIsland
             foreach (var decor in riverDecor)
             {
                 var a = decor.anchorMin;
-                float y = a.y - speed * dt;
+                // parallax: far shore bushes drift slower, water ripples faster than the near shore
+                float layer = decor.name == "Ripple" ? 1.3f : (a.x < .15f || a.x > .85f) ? .6f : 1f;
+                float y = a.y - speed * layer * dt;
                 if (y < -.1f) y += 1.2f;
                 decor.anchorMin = decor.anchorMax = new Vector2(a.x, y);
             }
@@ -258,12 +262,42 @@ namespace KnowledgeIsland
             if (!obj.alive) return;
             obj.alive = false;
             if (burst) Burst(obj.rect, obj.cell == BoatCell.Obstacle ? new Color32(200, 230, 250, 255) : (Color)Gold, 10);
-            Destroy(obj.rect.gameObject);
+            Recycle(obj.rect);
+        }
+
+        // ---- object pool: rocks, logs and buoys are reused instead of created and destroyed every row
+        private readonly Dictionary<string, Stack<RectTransform>> boatPool = new Dictionary<string, Stack<RectTransform>>();
+
+        private void Recycle(RectTransform rect)
+        {
+            if (rect == null) return;
+            if (river == null || rect.parent != river) { Destroy(rect.gameObject); return; }
+            rect.gameObject.SetActive(false);
+            rect.localScale = Vector3.one;
+            rect.localRotation = Quaternion.identity;
+            if (!boatPool.TryGetValue(rect.name, out var stack)) boatPool[rect.name] = stack = new Stack<RectTransform>();
+            stack.Push(rect);
+        }
+
+        private RectTransform FromPool(string name)
+        {
+            if (!boatPool.TryGetValue(name, out var stack)) return null;
+            while (stack.Count > 0)
+            {
+                var rect = stack.Pop();
+                if (rect == null) continue;   // the river was rebuilt
+                rect.gameObject.SetActive(true);
+                rect.SetAsLastSibling();
+                return rect;
+            }
+            return null;
         }
 
         private void PickCorrect(BoatObject obj)
         {
             RemoveBoatObject(obj, true);
+            CountAnswer(true, boatRect);
+            if (!reduceMotion) StartCoroutine(Pop(boatRect, .3f));
             Sfx(pickupClip);
             Sfx(correctClip);
             if (boatWrongThisQuestion == 0) boatFirstTry++;
@@ -281,6 +315,7 @@ namespace KnowledgeIsland
         private void PickWrong(BoatObject obj)
         {
             RemoveBoatObject(obj, true);
+            CountAnswer(false);
             Sfx(retryClip);
             boatWrongThisQuestion++;
             boatWrongTotal++;
@@ -293,6 +328,16 @@ namespace KnowledgeIsland
 
         private void HitObstacle(BoatObject obj)
         {
+            if (shieldArmed)
+            {
+                // Protection shield: the hit breaks the shield instead of costing a life.
+                RemoveBoatObject(obj, true);
+                ShieldBlocks(boatRect);
+                Sfx(splashClip);
+                invulnerable = boat.invulnerableSeconds * .6f;
+                status.text = "Khiên bảo vệ đã đỡ cú va chạm! Thuyền không bị hư hại.";
+                return;
+            }
             RemoveBoatObject(obj, true);
             boatLives--;
             boatHits++;
@@ -301,6 +346,8 @@ namespace KnowledgeIsland
             SetHearts(boatLives, boat.lives);
             FloatText(boatRect, "-1 mạng", new Color32(255, 160, 160, 255));
             StartCoroutine(Shake(river, .3f, 8));
+            StartCoroutine(CameraShake(.25f, 4));
+            Burst(boatRect, new Color32(200, 235, 255, 255), 14);
             if (boatLives <= 0)
             {
                 StartCoroutine(BoatLose());
@@ -332,14 +379,14 @@ namespace KnowledgeIsland
             Vector2 start = boatRect.anchorMin;
             yield return Tween(.8f, p => boatRect.anchorMin = boatRect.anchorMax = new Vector2(Mathf.Lerp(start.x, .5f, p), Mathf.Lerp(BoatY, .5f, reduceMotion ? 1 : p)));
             int stars = ProgressRules.BoatStars(true, boatFirstTry, boat.questionsToWin, boatLives);
-            RecordWin(stars);
+            RecordWin(stars, ScoreFor(boatFirstTry, boatLives, stars));
             Sfx(completeClip);
             Burst(boatRect, Gold, 18, Shapes.Star);
-            ShowResultPanel("Về đích thành công!", stars,
+            ShowWinPanel("Về đích thành công!", stars,
                 "Đúng ngay lần nhặt đầu: " + boatFirstTry + "/" + boat.questionsToWin + " • Phao sai: " + boatWrongTotal
-                + "\nCòn " + boatLives + "/" + boat.lives + " mạng • Va chạm: " + boatHits + "\n" + stars + "/3 sao • +" + awardedXp + " XP",
+                + "\nCòn " + boatLives + "/" + boat.lives + " mạng • Va chạm: " + boatHits + "\n" + stars + "/3 sao • +" + awardedXp + " XP • " + ScoreLine() + "\n" + GoldLine(),
                 stars == 3 ? "Tuyệt vời! Em vừa chèo thuyền vừa giải toán giỏi!" : "Em đã về đích! Giữ đủ mạng và nhặt đúng ngay để được 3 sao.",
-                "Chơi lại", PrepareBoat);
+                PrepareBoat);
         }
 
         private IEnumerator BoatLose()
@@ -360,9 +407,10 @@ namespace KnowledgeIsland
 
         private void BuildBoatWorld()
         {
-            worldRoot.GetComponent<Image>().color = new Color32(72, 132, 80, 255);
+            Backdrop("bg_stage_forest", new Color32(170, 205, 170, 255));   // jungle on both banks, darker so the river stands out
             riverDecor.Clear();
             boatObjects.Clear();
+            boatPool.Clear();
             for (int i = 0; i < 12; i++)
             {
                 float y = i / 10f;
@@ -384,15 +432,20 @@ namespace KnowledgeIsland
             boatRect = CharacterRoot("Boat", river, new Vector2(76, 116));
             boatRect.pivot = new Vector2(.5f, .5f);
             boatRect.gameObject.AddComponent<CanvasGroup>();
-            Part("Wake", boatRect, new Color32(210, 236, 248, 150), Shapes.Triangle, new Vector2(0, -66), new Vector2(70, 40), 180);
+            var wake = Part("Wake", boatRect, new Color32(210, 236, 248, 150), Shapes.Triangle, new Vector2(0, -66), new Vector2(70, 40), 180);
+            Ambient.Add(wake, Ambient.Mode.Squash, .18f, 6);
+            for (int i = 0; i < 2; i++) Ambient.Add(Part("Wake Foam", wake, new Color32(240, 250, 255, 180), Shapes.Circle, new Vector2(i == 0 ? -22 : 22, -8), new Vector2(14, 10)), Ambient.Mode.Pulse, .35f, 7, i * 1.5f);
             Part("Hull", boatRect, new Color32(150, 94, 52, 255), Shapes.Leaf, new Vector2(0, 0), new Vector2(70, 116));
             Part("Inside", boatRect, new Color32(196, 140, 88, 255), Shapes.Leaf, new Vector2(0, 0), new Vector2(50, 92));
-            Part("Oar", boatRect, new Color32(120, 80, 50, 255), Shapes.Rounded, new Vector2(0, -4), new Vector2(96, 6), 20);
-            Part("Oar Blade", boatRect, new Color32(120, 80, 50, 255), Shapes.Leaf, new Vector2(46, 12), new Vector2(14, 24), 20);
+            var oar = Part("Oar", boatRect, new Color32(120, 80, 50, 255), Shapes.Rounded, new Vector2(0, -4), new Vector2(96, 6), 20);
+            Part("Oar Blade", oar, new Color32(120, 80, 50, 255), Shapes.Leaf, new Vector2(46, 4), new Vector2(14, 24), 0);
+            Part("Oar Blade", oar, new Color32(120, 80, 50, 255), Shapes.Leaf, new Vector2(-46, -4), new Vector2(14, 24), 0);
+            Ambient.Add(oar, Ambient.Mode.Sway, 22, 5.5f);   // paddling
             Part("Shirt", boatRect, new Color32(239, 179, 56, 255), Shapes.Circle, new Vector2(0, -4), new Vector2(34, 30));
             Part("Head", boatRect, new Color32(244, 191, 139, 255), Shapes.Circle, new Vector2(0, 14), new Vector2(28, 28));
             Part("Hat", boatRect, new Color32(204, 151, 80, 255), Shapes.Circle, new Vector2(0, 20), new Vector2(34, 20));
             Part("Hat Top", boatRect, new Color32(240, 204, 128, 255), Shapes.Circle, new Vector2(0, 22), new Vector2(18, 12));
+            CharacterSkin.ApplyBoat(boatRect, SkinManager.Equipped);   // the rower wears the equipped outfit
         }
 
         private RectTransform Decor(float x, float y, Color32 color, Vector2 size)
@@ -406,9 +459,12 @@ namespace KnowledgeIsland
 
         private RectTransform BuildObstacle()
         {
-            var root = Panel("Obstacle", river, Color.clear, Vector2.zero, Vector2.zero);
+            bool rock = Random.value < .5f;
+            var pooled = FromPool(rock ? "Obstacle Rock" : "Obstacle Log");
+            if (pooled != null) return pooled;
+            var root = Panel(rock ? "Obstacle Rock" : "Obstacle Log", river, Color.clear, Vector2.zero, Vector2.zero);
             root.sizeDelta = new Vector2(120, 70);
-            if (Random.value < .5f)
+            if (rock)
             {
                 Part("Rock", root, new Color32(122, 128, 136, 255), Shapes.Circle, new Vector2(-14, 0), new Vector2(76, 60));
                 Part("Rock", root, new Color32(146, 152, 160, 255), Shapes.Circle, new Vector2(22, -4), new Vector2(56, 48));
@@ -427,6 +483,8 @@ namespace KnowledgeIsland
 
         private RectTransform BuildBuoy(string text)
         {
+            var pooled = FromPool("Answer Buoy");
+            if (pooled != null) { pooled.GetComponentInChildren<Text>().text = text; return pooled; }
             var root = Panel("Answer Buoy", river, Color.clear, Vector2.zero, Vector2.zero);
             root.sizeDelta = new Vector2(104, 104);
             Part("Ring", root, new Color32(244, 120, 70, 255), Shapes.Circle, Vector2.zero, new Vector2(104, 104));

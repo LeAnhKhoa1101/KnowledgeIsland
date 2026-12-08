@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee919c24ff004a94392069311f87b040, type: 3}
+  m_Name: charm
+  m_EditorClassIdentifier: Assembly-CSharp::KnowledgeIsland.ItemData
+  id: charm
+  kind: 3
+  displayName: "B\xF9a may m\u1EAFn"
+  description: "Nh\xE2n \u0111\xF4i v\xE0ng ho\xE0n th\xE0nh m\xE0n c\u1EE7a l\u01B0\u1EE3t ch\u01A1i n\xE0y."
+  details: "Kh\xF4ng nh\xE2n \u0111\xF4i XP, sao hay ph\u1EA7n th\u01B0\u1EDFng l\u1EA7n \u0111\u1EA7u. Kh\xF4ng c\u1ED9ng d\u1ED3n nhi\u1EC1u b\xF9a. B\xF9a ch\u1EC9 b\u1ECB tr\u1EEB khi em th\u1EAFng m\xE0n v\xE0 v\xE0ng \u0111\u01B0\u1EE3c nh\xE2n \u0111\xF4i."
+  price: 100
+  icon: charm
+  glow: {r: 0.6, g: 1, b: 0.5, a: 1}
+  value: 0
+  maxPerQuestion: 0
+  maxPerRound: 1
+  bossOnly: 0
+  waitsForTrigger: 1
+  unlockAfterStage: -1

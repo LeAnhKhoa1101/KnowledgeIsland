@@ -1,0 +1,137 @@
+PROMPT BỔ SUNG CHO KNOWLEDGE ISLAND
+Hãy tiếp tục phát triển dự án Đảo Tri Thức – Knowledge Island từ mã nguồn hiện có. Giữ nguyên yêu cầu 6 màn, 5 boss và bổ sung các tính năng dưới đây.
+
+Đọc và kiểm tra mã nguồn trước khi chỉnh sửa. Không mặc định tính năng nào đã hoàn thành chỉ dựa trên mô tả trước đó.
+
+1. Giữ và hoàn thiện nội dung game
+
+Game giáo dục cho trẻ 6–13 tuổi, triển khai trên Android, giao diện ngang:
+Màn	Nội dung	Boss
+1	Xây cầu trong rừng	Cá sấu
+2	Phá bụi rậm	Nhện
+3	Đu dây giữa các cây	Tinh tinh
+4	Cuộc tấn công của bầy kiến	Kiến chúa
+5	Bầy chim hung ác	Chim kền kền mẹ
+6	Chèo thuyền trên sông cuộn dọc, chuyển giữa 3 làn, né chướng ngại vật và nhặt đáp án	Không có boss
+
+
+- Câu hỏi boss khó hơn câu hỏi thường của màn 2 cấp độ.
+- Boss có ngoại hình, chuyển động và hành vi riêng.
+- Màn 6 bắt đầu với 3 mạng; hết mạng thì thất bại.
+- Có hướng dẫn đầu màn, menu, chọn màn, tạm dừng, chơi lại, kết quả và mở khóa màn.
+- Giữ cơ chế sai 5 lần làm gãy cầu ở phần xây cầu màn 1.
+2. Bổ sung bảo tàng sinh vật 3D
+
+Tạo một Scene bảo tàng có thể truy cập từ menu:
+- Đánh thắng boss sẽ mở khóa sinh vật tương ứng trong bảo tàng.
+- Hiển thị mô hình 3D thực sự, có ánh sáng, camera và hoạt ảnh phù hợp.
+- Cho phép kéo để xoay, phóng to/thu nhỏ, chọn sinh vật.
+- Hiển thị tên, thông tin giáo dục ngắn và câu hỏi tìm hiểu.
+- Phân biệt rõ sinh vật đã mở và còn khóa.
+- Tận dụng mô hình nhẹ, phù hợp Android và có giấy phép sử dụng rõ ràng.
+Phần chơi chính vẫn là 2D; không chuyển toàn bộ game sang 3D.
+
+3. Bổ sung đồng bộ cloud
+
+Triển khai lưu và tải dữ liệu thực tế qua mạng:
+- Hồ sơ người chơi với cơ chế xác thực phù hợp.
+- Màn đã mở khóa, điểm cao nhất, số câu đúng/sai.
+- Sinh vật và huy hiệu đã thu thập.
+- Lưu cục bộ khi mất mạng, đồng bộ lại khi kết nối phục hồi.
+- Có quy tắc xử lý xung đột dữ liệu và tránh gửi trùng.
+- Hiển thị trạng thái lưu/đồng bộ dễ hiểu.
+- Người chơi chỉ được truy cập dữ liệu của mình; không nhúng khóa quản trị trong ứng dụng.
+Thiết kế bản demo khôi phục tiến độ trên một bản cài khác bằng cùng hồ sơ. Không coi lưu cục bộ hoặc dữ liệu mô phỏng là đã hoàn thành cloud.
+
+Tên tiêu chí “IO cloud integration” chưa được giảng viên giải thích rõ. Ghi lại giả định sử dụng cloud để trao đổi dữ liệu vào/ra; không khẳng định đáp ứng đầy đủ tiêu chí nếu chưa có mô tả chi tiết.
+
+4. Bổ sung deep learning: nhận diện hình vẽ sinh vật
+
+Thêm thử thách phụ trong bảo tàng:
+- Người chơi vẽ động vật trên một bảng vẽ cảm ứng.
+- Có nút xóa, vẽ lại và gửi nhận diện.
+- Mô hình dự đoán loài vật và trả kết quả cho game.
+- Khi kết quả không chắc chắn, mời người chơi thử lại.
+- Không dùng kết quả nhận diện làm điều kiện bắt buộc để vượt qua 6 màn chính.
+Yêu cầu triển khai:
+- Khảo sát dữ liệu hình vẽ có giấy phép phù hợp trước khi chốt các lớp nhận diện.
+- Không tự nhận rằng đã hỗ trợ cả 5 loài nếu dữ liệu hoặc mô hình chưa đủ.
+- Huấn luyện hoặc tinh chỉnh một mô hình deep learning thực sự.
+- Tách dữ liệu huấn luyện, xác thực và kiểm tra; tránh trùng dữ liệu giữa các tập.
+- Bàn giao mã huấn luyện, tiền xử lý, mô hình đã lưu, tên các lớp và kết quả đánh giá thực tế.
+- Tiền xử lý ảnh trong game/dịch vụ phải thống nhất với lúc huấn luyện.
+- Có xử lý hình trống, lỗi mạng, thời gian chờ và dự đoán thiếu tin cậy.
+- Không gọi logic if/else, kết quả ngẫu nhiên hoặc phản hồi giả là deep learning.
+Có thể chạy suy luận trên máy chủ để kết hợp với phần cloud và Docker. Không lưu hình vẽ của người chơi lâu dài nếu tính năng không cần đến.
+
+5. Sử dụng Docker cho dịch vụ máy chủ
+
+Đóng gói các dịch vụ cần thiết, chẳng hạn API tiến độ và dịch vụ nhận diện:
+- Cung cấp Dockerfile, cấu hình Docker Compose nếu cần, danh sách phụ thuộc và cấu hình mẫu.
+- Không đưa mật khẩu, khóa bí mật vào mã nguồn.
+- Có cơ chế lưu dữ liệu bền vững và kiểm tra trạng thái dịch vụ.
+- Viết hướng dẫn build, chạy, dừng và kết nối từ ứng dụng Android.
+- Chứng minh game gọi được API đang chạy trong container.
+- Phân biệt rõ chạy Docker trên máy cá nhân với triển khai dịch vụ lên cloud.
+Nếu cần tài khoản, quyền truy cập hoặc dịch vụ trả phí, hoàn thiện phần có thể làm trước rồi nêu chính xác thao tác còn cần tôi thực hiện. Không tự mua dịch vụ.
+
+6. Giới hạn phạm vi công nghệ
+
+Dự án triển khai Unity 2D, bảo tàng sinh vật 3D, Android, đồng bộ cloud, deep learning nhận diện hình vẽ và Docker.
+
+Không triển khai AR: không thêm chức năng đặt vật thể qua camera, không cài các thư viện AR và không yêu cầu thiết bị hỗ trợ AR. Bảo tàng 3D hoạt động trực tiếp trong game bằng thao tác chạm, xoay và phóng to.
+
+Giữ nguyên yêu cầu nâng cấp hoạt ảnh, hoàn thiện toàn bộ rồi bàn giao để tôi kiểm tra tổng thể.
+7. Cải thiện chất lượng hình ảnh và hoạt ảnh
+
+Mục tiêu là game sinh động, phản hồi rõ ràng, đồng nhất phong cách và chạy mượt trên Android.
+
+Trước khi thay asset, kiểm tra phong cách hiện có. Ưu tiên phong cách hoạt hình thân thiện trẻ em; tránh trộn pixel art và hình vẽ độ phân giải cao thiếu nhất quán.
+
+Đối với nhân vật và boss:
+- Bổ sung các trạng thái phù hợp: đứng chờ, di chuyển, chuẩn bị tấn công, tấn công, trúng đòn, chiến thắng hoặc bị đánh bại.
+- Chuyển hoạt ảnh mượt, không giật vị trí hoặc đổi kích thước bất thường giữa các frame.
+- Đồng bộ thời điểm gây sát thương, âm thanh và hiệu ứng với hành động.
+- Có dấu hiệu báo trước đòn đánh để người chơi hiểu và phản ứng.
+- Không dùng chung toàn bộ chuyển động cho 5 boss.
+Định hướng riêng cho từng màn:
+Màn	Hoạt ảnh và hiệu ứng
+Xây cầu	Mảnh cầu lắp vào vị trí, cầu rung khi sai, nước chuyển động; cá sấu bơi và há miệng
+Phá bụi rậm	Lá rung, lá bay khi dọn bụi; nhện bò, thả tơ và phản ứng khi trúng đòn
+Đu dây	Dây đung đưa, nhân vật bám và chuyển động theo dây; tinh tinh leo, nhảy
+Bầy kiến	Kiến chuyển động thành nhóm có kiểm soát; kiến chúa có động tác ra lệnh và tấn công riêng
+Bầy chim	Chim vỗ cánh, lượn và lao xuống; kền kền mẹ báo trước đòn tấn công
+Chèo thuyền	Thuyền nghiêng nhẹ khi đổi làn, mái chèo chuyển động, vệt nước, hiệu ứng va chạm và nhặt đáp án
+
+
+Đối với môi trường và giao diện:
+- Nền nhiều lớp chuyển động tạo chiều sâu khi phù hợp.
+- Lá, bụi cây, mặt nước có chuyển động nhẹ.
+- Hiệu ứng trả lời đúng/sai và nhận phần thưởng rõ ràng.
+- Nút bấm có phản hồi; bảng hướng dẫn và kết quả xuất hiện mượt.
+- Không để hiệu ứng che câu hỏi hoặc làm chữ khó đọc.
+- Rung camera nhẹ và có kiểm soát; không lạm dụng nhấp nháy.
+Tối ưu theo thiết bị mục tiêu: tái sử dụng đối tượng sinh liên tục, quản lý kích thước texture, số hạt hiệu ứng và số vật thể hoạt động. Đo hiệu năng thực tế nếu có thiết bị; không cam kết tốc độ khung hình khi chưa kiểm thử.
+
+8. Quản lý asset
+- Ưu tiên sprite sheet hoặc bộ frame có hoạt ảnh, nền nhiều lớp và asset cùng phong cách.
+- Tận dụng tài nguyên hiện có trước khi bổ sung thư viện mới.
+- Ghi nguồn, tác giả và giấy phép của từng gói sử dụng.
+- Không tự mua asset trả phí.
+- Nếu thiếu asset chính thức, dùng bản tạm để hoàn thiện logic và lập danh sách cần thay.
+- Không báo hoàn thiện hình ảnh nếu các nhân vật chính vẫn dùng hình tạm.
+- Chuẩn bị hướng dẫn thay sprite, animation hoặc model mà không phải viết lại logic.
+9. Hoàn thiện và bàn giao theo rubric
+
+Chuẩn bị đầy đủ:
+1. Kế hoạch, thiết kế hệ thống và bảng đối chiếu tính năng với rubric.
+2. Mã nguồn Unity, backend, mã huấn luyện và cấu hình Docker.
+3. Hướng dẫn cài đặt, cấu hình, chạy và build Android.
+4. Phần kiểm thử được thực hiện sau khi hoàn thiện toàn bộ game. Lúc đó mới lập danh sách kiểm thử, chạy thử, ghi nhận kết quả, sửa lỗi và kiểm tra lại.
+5. Minh chứng tích hợp: ảnh, log hoặc video khi có thể thu thập.
+6. Kịch bản demo từ chơi màn → mở sinh vật 3D → nhận diện hình vẽ → đồng bộ cloud.
+7. Danh sách phần còn thiếu, giả định và thao tác cần tôi thực hiện.
+Tôi muốn hoàn thành toàn bộ rồi mới trực tiếp kiểm tra tổng thể. Không dừng sau mỗi tính năng để yêu cầu tôi thử hoặc cho phép tiếp tục. Hãy tự kiểm tra kỹ thuật trong quá trình triển khai, sửa lỗi và tiếp tục. Chỉ hỏi khi có vấn đề thực sự chặn công việc hoặc phát sinh chi phí dịch vụ.
+
+Trước mắt tập trung hoàn thiện game, không yêu cầu tôi kiểm tra giữa chừng. Để phần kiểm thử tổng thể, báo cáo kiểm thử và thu thập minh chứng chạy thực tế sang giai đoạn sau khi hoàn thiện. Trong lúc phát triển, chỉ kiểm tra kỹ thuật cần thiết để bảo đảm dự án tiếp tục xây dựng được.
+Không tạo kết quả kiểm thử giả. Phân biệt rõ phần đã chạy, phần chỉ kiểm tra mã và phần chưa kiểm thử trên thiết bị thật

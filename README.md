@@ -1,15 +1,33 @@
 # Đảo Tri Thức – Knowledge Island
 
-Game học toán cho trẻ 6–13 tuổi. Unity 6000.6.12f1, 2D, Android màn hình ngang, không AR.
-Toàn bộ giao diện, nhân vật, boss, âm thanh được dựng bằng code khi chạy (không cần prefab hay ảnh), nên project chỉ có một scene.
+Game học toán cho trẻ 6–13 tuổi. Unity 6000.6.12f1, Android màn hình ngang, không AR.
+Phần chơi chính là 2D; có thêm **bảo tàng sinh vật 3D**, **đồng bộ cloud** (máy chủ ASP.NET Core + SQLite), **nhận diện hình vẽ bằng CNN** và cấu hình **Docker**.
+Giao diện dùng bộ Jungle GUI (`Resources/JungleUI`); nhân vật, boss, mô hình 3D và âm thanh được dựng bằng code khi chạy.
+
+## Tài liệu bàn giao (`Docs/`)
+
+| File | Nội dung |
+|---|---|
+| `01-Ke-hoach-va-thiet-ke.md` | Kế hoạch, kiến trúc, bảng đối chiếu rubric, giả định "IO cloud integration" |
+| `02-Cai-dat-chay-build.md` | Cài đặt, chạy máy chủ, kết nối Android, build APK |
+| `03-Docker.md` | Docker build/chạy/dừng, Docker local khác triển khai cloud |
+| `04-Nhan-dien-hinh-ve.md` | Khảo sát dữ liệu, mô hình, kết quả thật, giới hạn |
+| `05-Dong-bo-cloud.md` | Xác thực, đồng bộ, xung đột, chống gửi trùng |
+| `06-Asset-va-giay-phep.md` | Nguồn asset, giấy phép, hình tạm, hướng dẫn thay thế |
+| `07-Kiem-thu-va-minh-chung.md` | Đã chạy / chỉ kiểm tra mã / chưa kiểm thử, log, ảnh |
+| `08-Kich-ban-demo.md` | Chơi màn → mở sinh vật 3D → vẽ → đồng bộ |
+| `09-Con-thieu-gia-dinh-viec-can-lam.md` | Phần còn thiếu và việc bạn cần làm |
+| `10-Cua-hang-vat-pham.md` | Vàng, cửa hàng, vật phẩm, trang phục, đồng bộ kinh tế, đã/chưa kiểm thử |
+
+Thư mục khác: `Server/` (API tiến độ, dịch vụ nhận diện, compose), `ML/` (mã huấn luyện, model, kết quả), `Tests/` (kiểm thử tự động).
 
 ## Chạy thử nhanh
 
 1. Mở project bằng Unity 6000.6.12f1, chờ biên dịch xong.
-2. Mở `Assets/Scenes/ForestBridge.unity`, bấm **Play**.
+2. Mở `Assets/Scenes/ForestBridge.unity`, bấm **Play** (scene bảo tàng: `Assets/Scenes/Museum.unity`, mở từ menu).
 3. Game mở ở trang chính. Chuột thay cho chạm; ở màn thuyền có thể dùng phím ← → (hoặc A/D).
 
-Bản APK thử nghiệm (ký bằng debug key, không dùng để đăng Google Play): `Builds/Android/KnowledgeIsland.apk`.
+Bản APK thử nghiệm (ký bằng debug key, không dùng để đăng Google Play): `Builds/Android/KnowledgeIsland-v2.apk`. Đồng bộ và nhận diện cần máy chủ: xem `Docs/02` và `Docs/03`.
 
 ## Luồng chơi
 
@@ -23,12 +41,14 @@ Trang chính → chọn màn → hướng dẫn → **phần thử thách** → 
 
 | Màn | Tên | Phần thử thách | Boss |
 |---|---|---|---|
-| 1 | Cây cầu trong rừng | Mỗi câu đúng lắp 1 tấm ván. **Sai đủ 5 lần trong màn thì cầu gãy** (tách riêng với tim khi đánh boss). | Cá sấu |
-| 2 | Phá bụi rậm mở đường | Mỗi câu đúng phát quang 1 bụi; sai thì bụi mọc lại (tối đa 6 lần). | Nhện |
+| 1 | Cây cầu trong rừng | Mỗi câu đúng lắp 1 tấm ván. Mỗi câu **25 giây**. **Sai đủ 5 lần trong màn thì cầu gãy** (tách riêng với tim khi đánh boss). | Cá sấu |
+| 2 | Phá bụi rậm mở đường | Mỗi câu đúng phát quang 1 bụi; mỗi câu **25 giây**; sai thì bụi mọc lại (tối đa 6 lần). | Nhện |
 | 3 | Đu dây giữa các cây | Mỗi câu có **20 giây**; hết giờ tính là trượt tay (1 lần sai). | Tinh tinh |
-| 4 | Cuộc tấn công của bầy kiến | Câu đúng đẩy lùi đàn kiến; sai thì kiến tiến gần lều. | Kiến chúa |
-| 5 | Bầy chim hung ác | 4 đáp án; câu đúng đuổi 1 con chim; sai thì chim lấy 1 trái cây. | Chim kền kền mẹ |
+| 4 | Cuộc tấn công của bầy kiến | Câu đúng đẩy lùi đàn kiến; mỗi câu **30 giây**; sai thì kiến tiến gần lều. | Kiến chúa |
+| 5 | Bầy chim hung ác | 4 đáp án; mỗi câu **30 giây**; câu đúng đuổi 1 con chim; sai thì chim lấy 1 trái cây. | Chim kền kền mẹ |
 | 6 | Chèo thuyền vượt sông | Né vật cản, nhặt phao có đáp án đúng. | Không có boss |
+
+Ở các màn 1–5, hết giờ tính là một lần sai (khiên bảo vệ chặn được). Số giây chỉnh ở `Stages[i].secondsPerQuestion`.
 
 Từ lần sai thứ 2 trong cùng một câu, game hiện gợi ý cách tính.
 
@@ -81,7 +101,7 @@ Chung cho mọi boss: trả lời đúng → ném ngôi sao tri thức, boss m�
 
 - Sao màn 1–5 tính theo tỷ lệ câu đúng ngay lần đầu, gồm cả phần thử thách và boss: ≥90% 3 sao, ≥60% 2 sao, thắng thì ít nhất 1 sao. Chỉ giữ sao cao nhất.
 - Lần đầu thắng mỗi màn được +100 XP. Cấp = 1 + XP/300. Bảng kết quả lần lượt báo XP → lên cấp → mở màn mới → hoàn thành cả đảo.
-- Lưu bằng PlayerPrefs trên máy, với khóa `KnowledgeIsland.V2.*`. Dữ liệu 3 màn của phiên bản cũ không được dùng lại (nhưng cũng không bị xóa). Cài đặt âm thanh và chế độ giảm chuyển động được giữ nguyên.
+- Lưu bằng PlayerPrefs trên máy, với khóa `KnowledgeIsland.V2.*`, và đồng bộ lên máy chủ khi đăng nhập hồ sơ (`Docs/05`). Điểm mỗi màn được tính và lưu điểm cao nhất. Dữ liệu 3 màn của phiên bản cũ không được dùng lại (nhưng cũng không bị xóa). Cài đặt âm thanh và chế độ giảm chuyển động được giữ nguyên.
 
 ## Chỉnh trong Inspector (không cần sửa code)
 
@@ -107,6 +127,10 @@ Giá trị mặc định nằm trong `GameDefaults` (`Assets/KnowledgeIsland/Gam
 | `ForestBridgeScreen.Stages.cs` | Phần thử thách và khung cảnh 5 màn. |
 | `ForestBridgeScreen.Boss.cs` | Trận boss và 5 boss. |
 | `ForestBridgeScreen.Boat.cs` | Màn chèo thuyền. |
+| `ForestBridgeScreen.Menus.cs` | Trang chính, chọn màn, cài đặt, hồ sơ & đồng bộ, thành tích. |
+| `UiKit.cs`, `UiMotion.cs` | Thành phần giao diện Jungle GUI; phản hồi nút, bảng hiện mượt, chuyển động nền. |
+| `SaveData.cs`, `CloudSync.cs`, `CloudModels.cs` | Lưu cục bộ, hàng đợi thao tác, đồng bộ HTTP, nhận diện. |
+| `Museum/*.cs` | Bảo tàng 3D: mô hình + hoạt ảnh, camera quỹ đạo, thông tin/câu đố, bảng vẽ. |
 
 Tên class `ForestBridgeScreen` được giữ để scene cũ vẫn tham chiếu đúng.
 
@@ -119,6 +143,6 @@ powershell -ExecutionPolicy Bypass -File .\Check-ProgressRules.ps1  # 64 kiểm 
 powershell -ExecutionPolicy Bypass -File .\Check-BossAndBoat.ps1    # 8.758 kiểm tra: máu/tim, luôn có làn trống, khoảng cách hàng
 ```
 
-Tình trạng kiểm thử chi tiết và các giới hạn: xem `Docs/Progress-and-testing.md`.
+Kiểm thử API: `Check-ProgressApi.ps1` (cần máy chủ đang chạy). Tình trạng kiểm thử bản mới: `Docs/07-Kiem-thu-va-minh-chung.md` (bản cũ: `Docs/Progress-and-testing.md`).
 
 Font Be Vietnam Pro (giấy phép SIL OFL, xem `Assets/KnowledgeIsland/Resources/Fonts/BeVietnamPro-OFL.txt`).

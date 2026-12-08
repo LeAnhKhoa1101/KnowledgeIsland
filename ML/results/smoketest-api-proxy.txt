@@ -1,0 +1,8 @@
+crocodile  (expect crocodile) 4/4 correct
+spider     (expect spider   ) 3/4 correct
+monkey     (expect monkey   ) 4/4 correct
+ant        (expect ant      ) 4/4 correct
+bird       (expect bird     ) 3/4 correct
+house      (expect other    ) 4/4 correct
+tree       (expect other    ) 4/4 correct
+TOTAL 26/28 correct (92.9 %), accepted 19 of which correct 18, failures 0, median service time 2 ms

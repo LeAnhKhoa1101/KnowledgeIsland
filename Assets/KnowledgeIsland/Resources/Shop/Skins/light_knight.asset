@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce889f9a3587a5748ac71708e9057b32, type: 3}
+  m_Name: light_knight
+  m_EditorClassIdentifier: Assembly-CSharp::KnowledgeIsland.SkinData
+  id: light_knight
+  displayName: "Hi\u1EC7p s\u0129 \xE1nh s\xE1ng"
+  description: "Gi\xE1p b\u1EA1c s\xE1ng l\u1EA5p l\xE1nh, m\u0169 gi\xE1p vi\u1EC1n v\xE0ng v\xE0 \xE1o cho\xE0ng xanh tr\u1EDDi."
+  price: 500
+  requirement: 0
+  shirt: {r: 0.8392157, g: 0.87058824, b: 0.9254902, a: 1}
+  trousers: {r: 0.27450982, g: 0.3764706, b: 0.6666667, a: 1}
+  boots: {r: 0.50980395, g: 0.54901963, b: 0.627451, a: 1}
+  backpack: {r: 0.6666667, g: 0.50980395, b: 0.23529412, a: 1}
+  headMain: {r: 0.78431374, g: 0.8235294, b: 0.8862745, a: 1}
+  headTrim: {r: 1, g: 0.8235294, b: 0.3137255, a: 1}
+  accent: {r: 1, g: 0.8392157, b: 0.3529412, a: 1}
+  headgear: 2
+  cape: 1
+  capeColor: {r: 0.23529412, g: 0.47058824, b: 0.8235294, a: 1}
+  sparkles: 0
+  aura: {r: 1, g: 0.95, b: 0.6, a: 0.35}

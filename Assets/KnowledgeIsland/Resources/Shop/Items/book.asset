@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee919c24ff004a94392069311f87b040, type: 3}
+  m_Name: book
+  m_EditorClassIdentifier: Assembly-CSharp::KnowledgeIsland.ItemData
+  id: book
+  kind: 2
+  displayName: "S\xE1ch th\xF4ng th\xE1i"
+  description: "G\u1EE3i \xFD c\xE1ch gi\u1EA3i c\xE2u h\u1ECFi hi\u1EC7n t\u1EA1i, kh\xF4ng cho \u0111\xE1p \xE1n."
+  details: "V\xED d\u1EE5 18 + 9 = ?: \"H\xE3y c\u1ED9ng 18 v\u1EDBi 10, sau \u0111\xF3 tr\u1EEB \u0111i 1.\" H\u1ED7 tr\u1EE3 c\u1ED9ng, tr\u1EEB, nh\xE2n, chia. M\u1ED7i c\xE2u h\u1ECFi d\xF9ng 1 l\u1EA7n."
+  price: 60
+  icon: book
+  glow: {r: 0.85, g: 0.6, b: 1, a: 1}
+  value: 0
+  maxPerQuestion: 1
+  maxPerRound: 0
+  bossOnly: 0
+  waitsForTrigger: 0
+  unlockAfterStage: -1

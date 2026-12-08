@@ -37,6 +37,7 @@ namespace KnowledgeIsland
             effectSource.Stop();
             if (fromCheckpoint)
             {
+                StartRoundItems();
                 // Retry or "Đấu boss ngay": the learning phase stays done, only the boss restarts.
                 bossLearningFirstTry = Mathf.Max(0, Checkpoint(activeStage) - 1);
                 deck = new QuestionDeck(System.Environment.TickCount ^ (activeStage * 104729));
@@ -97,6 +98,7 @@ namespace KnowledgeIsland
             if (phase != Phase.Boss) return;
             bossQuestionNumber++;
             animating = false;
+            NewQuestionForItems();
             answersSwapped = crocWarned = highFlight = false;
             HideWebs();
             current = deck.Next(QuestionBank.BossDifficulty(Stage.difficulty), Boss.optionCount);
@@ -143,6 +145,7 @@ namespace KnowledgeIsland
             if (phase != Phase.Boss || animating || GameplayPaused || fight == null || fight.Over) return;
             if (webs[choice] != null && webs[choice].activeSelf) return;
             bool right = choice == current.CorrectIndex;
+            CountAnswer(right, AnswerRect(choice));
             ShowAnswerBubble(choice, right);
             if (right) StartCoroutine(BossCorrect(choice));
             else StartCoroutine(BossWrong(choice));
@@ -151,6 +154,7 @@ namespace KnowledgeIsland
         private void BossTimeout()
         {
             if (phase != Phase.Boss || animating || fight == null || fight.Over) return;
+            CountAnswer(false);
             StartCoroutine(BossWrong(-1));
         }
 
@@ -161,10 +165,22 @@ namespace KnowledgeIsland
             SetAnswersInteractable(false);
             MarkAnswer(choice, true);
             Sfx(attackClip);
-            int damage = fight.AnswerCorrect();
+            int multiplier = CrystalMultiplier();   // power crystal: only a correct answer releases it
+            int damage = fight.AnswerCorrect(multiplier);
             antHitsInRow = 0;
-            status.text = damage > 1 ? "Chuỗi đúng! Ngôi sao tri thức gây " + damage + " sát thương!" : "Chính xác! Ngôi sao tri thức trúng " + Boss.bossName + "!";
-            yield return Projectile(explorer, bossBody, Gold, Shapes.Star, new Vector2(46, 46), .45f, 60, 540);
+            status.text = multiplier > 1 ? "Tinh thể sức mạnh! Đòn tấn công gây " + damage + " sát thương!"
+                : damage > 1 ? "Chuỗi đúng! Ngôi sao tri thức gây " + damage + " sát thương!" : "Chính xác! Ngôi sao tri thức trúng " + Boss.bossName + "!";
+            ExplorerPose(CharacterPose.Attack);
+            if (multiplier > 1)
+            {
+                // charge, cast, impact: a big magic crystal flies to the boss
+                Burst(explorer, new Color(1, .55f, 1), 12, ShopArt.Get("sparkle"));
+                yield return Wait(.25f);
+                yield return Projectile(explorer, bossBody, Color.white, ShopArt.Get("crystal"), new Vector2(80, 80), .5f, 90, 720);
+                Burst(bossBody, new Color(1, .5f, 1), 22, ShopArt.Get("sparkle"));
+                StartCoroutine(CameraShake(.35f, 8));
+            }
+            else yield return Projectile(explorer, bossBody, Gold, Shapes.Star, new Vector2(46, 46), .45f, 60, 540);
             Sfx(bossHurtClip);
             Burst(bossBody, Gold, 12, Shapes.Star);
             FloatText(bossBody, "-" + damage, new Color32(255, 230, 120, 255));
@@ -188,12 +204,25 @@ namespace KnowledgeIsland
             answerLabels[right].text = current.Options[right] + " — Đáp án đúng";
             answerRects[right].GetComponent<Image>().color = AnswerRight;
             status.text = (choice < 0 ? "Hết giờ! " : "Chưa đúng! ") + "Đáp án đúng là " + current.CorrectText + ". " + current.Hint;
-            fight.AnswerWrong();
+            bool blocked = shieldArmed;   // protection shield takes this counter-attack
+            if (blocked) fight.AnswerWrongBlocked(); else fight.AnswerWrong();
             antHitsInRow++;
+            // Wind-up first, so the child sees the attack coming; damage lands exactly on impact.
+            yield return BossTelegraph();
             yield return BossAttack();
-            Sfx(playerHurtClip);
-            FloatText(explorer, "-1 tim", new Color32(255, 150, 150, 255));
-            StartCoroutine(Shake(explorer, .35f, 8));
+            if (blocked)
+            {
+                ShieldBlocks(explorer);
+                status.text += " Khiên bảo vệ đã chặn đòn phản công!";
+            }
+            else
+            {
+                Sfx(playerHurtClip);
+                FloatText(explorer, "-1 tim", new Color32(255, 150, 150, 255));
+                StartCoroutine(Shake(explorer, .35f, 8));
+                StartCoroutine(FlashExplorer());
+                StartCoroutine(CameraShake(.25f, 5));
+            }
             SetHearts(fight.Hearts, fight.MaxHearts);
             if (activeStage == 1) pendingWeb = true;
             yield return Wait(1.6f);
@@ -206,19 +235,22 @@ namespace KnowledgeIsland
             phase = Phase.Result;
             StopTimer(true);
             musicSource.Stop();
+            yield return BossDefeated();
             yield return BossRunsAway();
             int firstTry = bossLearningFirstTry + fight.Correct;
             int total = Stage.questionCount + fight.Asked;
             int stars = ProgressRules.Stars(true, firstTry, total);
-            RecordWin(stars);
+            RecordWin(stars, ScoreFor(firstTry, fight.Hearts, stars));
             Sfx(completeClip);
             Burst(explorer, Gold, 18, Shapes.Star);
+            yield return ExplorerCheer();
             string summary = "Thử thách: đúng lần đầu " + bossLearningFirstTry + "/" + Stage.questionCount
                 + "\nĐánh boss: đúng " + fight.Correct + "/" + fight.Asked + " câu • còn " + fight.Hearts + "/" + fight.MaxHearts + " tim"
-                + "\n" + stars + "/3 sao • +" + awardedXp + " XP";
+                + "\n" + stars + "/3 sao • +" + awardedXp + " XP • " + ScoreLine()
+                + "\n" + GoldLine();
             string message = stars == 3 ? "Xuất sắc! " + Boss.bossName + " đã bỏ chạy!" : Boss.bossName + " đã bỏ chạy! Chơi lại để giành 3 sao nhé.";
             if (awardedXp == 0) message = "Luyện tập để cải thiện sao! Màn đã nhận XP lần đầu.";
-            ShowResultPanel("Hoàn thành màn " + (activeStage + 1) + "!", stars, summary, message, "Chơi lại", PrepareLearning);
+            ShowWinPanel("Hoàn thành màn " + (activeStage + 1) + "!", stars, summary, message, PrepareLearning);
         }
 
         private IEnumerator BossLose()
@@ -227,7 +259,8 @@ namespace KnowledgeIsland
             StopTimer(true);
             musicSource.Stop();
             Sfx(failureClip);
-            yield return Wait(.6f);
+            ExplorerPose(CharacterPose.Defeat);
+            yield return BossCelebrate();
             ShowResultPanel(Boss.bossName + " thắng lượt này!", 0,
                 "Đánh boss: đúng " + fight.Correct + "/" + fight.Asked + " câu • " + Boss.bossName + " còn " + fight.BossHp + "/" + fight.MaxBossHp + " máu",
                 "Đừng nản! Đấu lại boss ngay, không cần làm lại phần thử thách.",
@@ -279,13 +312,19 @@ namespace KnowledgeIsland
             switch (activeStage)
             {
                 case 0:
+                    // swims to and fro; while calm it chomps lazily (the wide-open mouth is the time warning)
                     bossBody.anchoredPosition = new Vector2(Mathf.Sin(t * .8f) * 24, Mathf.Sin(t * 2.2f) * 3);
+                    // turns smoothly at each end of its swim (no instant flip)
+                    bossBody.localScale = new Vector3(Mathf.Clamp(Mathf.Cos(t * .8f) * 3, -1, 1), 1, 1);
+                    if (!crocWarned && !animating) SetCrocMouth(.1f + .14f * Mathf.Max(0, Mathf.Sin(t * 2.6f)));
                     break;
                 case 1:
-                    bossBody.anchoredPosition = new Vector2(0, Mathf.Sin(t * 1.4f) * 12);
+                    bossBody.anchoredPosition = new Vector2(Mathf.Sin(t * .7f) * 6, Mathf.Sin(t * 1.4f) * 12);
                     break;
                 case 2:
+                    // swings on the vine and hops
                     bossBody.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 1.6f) * 9);
+                    bossBody.anchoredPosition = new Vector2(0, Mathf.Abs(Mathf.Sin(t * 2.2f)) * 9);
                     break;
                 case 3:
                     bossBody.localScale = Vector3.one * (1 + Mathf.Sin(t * 2.4f) * .03f);
@@ -467,8 +506,113 @@ namespace KnowledgeIsland
             {
                 float k = reduceMotion ? 0 : Mathf.Sin(p * Mathf.PI);
                 PlaceAt(bossRoot, home.x + knock.x * k, home.y + knock.y * k);
+                bossRoot.localScale = new Vector3(1 + .14f * k, 1 - .16f * k, 1);   // squash on impact
             });
             PlaceAt(bossRoot, home.x, home.y);
+            bossRoot.localScale = Vector3.one;
+        }
+
+        // "!" bubble above the boss during its wind-up.
+        private RectTransform WarningBubble()
+        {
+            var parent = fxLayer != null ? fxLayer : worldRoot;
+            var bubble = Panel("Attack Warning", parent, Color.white, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Jungle.Get("bubble_think"));
+            bubble.GetComponent<Image>().type = Image.Type.Simple;
+            bubble.sizeDelta = new Vector2(92, 76);
+            bubble.anchoredPosition = WorldPoint(bossBody) + new Vector2(80, 110);
+            var mark = Label("!", bubble, 46, new Vector2(.1f, .25f), new Vector2(.9f, .95f), true);
+            mark.color = new Color32(214, 40, 30, 255);
+            mark.alignment = TextAnchor.MiddleCenter;
+            Ambient.Add(bubble, Ambient.Mode.Pulse, .12f, 14);
+            return bubble;
+        }
+
+        // Every boss has its own readable wind-up before it attacks.
+        private IEnumerator BossTelegraph()
+        {
+            if (bossRoot == null) yield break;
+            Sfx(warnClip);
+            var warn = WarningBubble();
+            Vector2 home = AnchorOf(bossRoot);
+            float m = reduceMotion ? 0 : 1;
+            switch (activeStage)
+            {
+                case 0: // crocodile sinks a little and opens its jaws wide
+                    yield return Tween(.55f, p =>
+                    {
+                        SetCrocMouth(Mathf.SmoothStep(.2f, 1f, p));
+                        PlaceAt(bossRoot, home.x, home.y - .03f * m * Mathf.Sin(p * Mathf.PI * .5f));
+                    });
+                    PlaceAt(bossRoot, home.x, home.y);
+                    break;
+                case 1: // spider climbs its thread, then drops
+                    yield return Tween(.45f, p => PlaceAt(bossRoot, home.x, home.y + .07f * m * Mathf.SmoothStep(0, 1, p)));
+                    yield return Tween(.12f, p => PlaceAt(bossRoot, home.x, home.y + .07f * m * (1 - p)));
+                    PlaceAt(bossRoot, home.x, home.y);
+                    break;
+                case 2: // chimpanzee beats its chest three times
+                    Sfx(roarClip);
+                    yield return Tween(.6f, p => bossRoot.localScale = Vector3.one * (1 + .09f * m * Mathf.Abs(Mathf.Sin(p * Mathf.PI * 3))));
+                    bossRoot.localScale = Vector3.one;
+                    break;
+                case 3: // queen rears up and points; her soldiers flash red
+                    foreach (var ant in marchingAnts) foreach (var img in ant.GetComponentsInChildren<Image>()) if (img.color.a > 0) StartCoroutine(Flash(img, new Color(1, .2f, .1f, 1), .5f));
+                    yield return Tween(.55f, p => bossRoot.localScale = new Vector3(1 - .05f * m * Mathf.Sin(p * Mathf.PI), 1 + .14f * m * Mathf.Sin(p * Mathf.PI), 1));
+                    bossRoot.localScale = Vector3.one;
+                    break;
+                default: // vulture climbs high; its shadow grows on the ground under the explorer
+                {
+                    var parent = fxLayer != null ? fxLayer : worldRoot;
+                    var shadow = Panel("Swoop Shadow", parent, new Color(0, 0, 0, .3f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Shapes.Circle);
+                    shadow.anchoredPosition = WorldPoint(explorer) + new Vector2(0, -42);
+                    shadow.SetAsFirstSibling();
+                    yield return Tween(.55f, p =>
+                    {
+                        PlaceAt(bossRoot, home.x, home.y + .06f * m * Mathf.Sin(p * Mathf.PI * .5f));
+                        shadow.sizeDelta = new Vector2(Mathf.Lerp(20, 110, p), Mathf.Lerp(6, 24, p));
+                    });
+                    shadow.gameObject.AddComponent<FxMotion>().Init(Vector2.zero, 0, .9f, 0, .5f);
+                    break;
+                }
+            }
+            if (warn != null) Destroy(warn.gameObject);
+        }
+
+        // The boss won the round: it celebrates in its own way.
+        private IEnumerator BossCelebrate()
+        {
+            if (bossRoot == null || !bossRoot.gameObject.activeSelf) { yield return Wait(.6f); yield break; }
+            Sfx(roarClip);
+            Vector2 home = AnchorOf(bossRoot);
+            float m = reduceMotion ? 0 : 1;
+            yield return Tween(1f, p =>
+            {
+                float hop = Mathf.Abs(Mathf.Sin(p * Mathf.PI * 2)) * .04f * m;
+                PlaceAt(bossRoot, home.x, home.y + hop);
+                switch (activeStage)
+                {
+                    case 0: SetCrocMouth(Mathf.Abs(Mathf.Sin(p * Mathf.PI * 4))); break;
+                    case 1: bossBody.localRotation = Quaternion.Euler(0, 0, 360 * p * m); break;
+                    case 2: bossRoot.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(p * Mathf.PI * 4) * 12 * m); break;
+                    case 3: bossRoot.localScale = Vector3.one * (1 + .08f * Mathf.Sin(p * Mathf.PI * 4) * m); break;
+                    default: bossRoot.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(p * Mathf.PI * 2) * 15 * m); break;
+                }
+            });
+            PlaceAt(bossRoot, home.x, home.y);
+            bossRoot.localRotation = Quaternion.identity;
+            bossRoot.localScale = Vector3.one;
+            if (bossBody != null) bossBody.localRotation = Quaternion.identity;
+        }
+
+        // Last hit: the boss is dizzy (stars) before it runs away.
+        private IEnumerator BossDefeated()
+        {
+            if (bossRoot == null) yield break;
+            Sfx(bossHurtClip);
+            Burst(bossBody, Gold, 14, Shapes.Star);
+            FloatText(bossBody, "Choáng rồi!", new Color32(255, 236, 140, 255));
+            yield return Tween(.7f, p => bossRoot.localRotation = Quaternion.Euler(0, 0, reduceMotion ? 0 : Mathf.Sin(p * Mathf.PI * 5) * 14 * (1 - p)));
+            bossRoot.localRotation = Quaternion.identity;
         }
 
         // Each boss counter-attacks differently.
@@ -583,7 +727,7 @@ namespace KnowledgeIsland
             var green = new Color32(86, 162, 92, 255);
             var light = new Color32(176, 214, 128, 255);
             BossPart("Water Ripple", new Color32(130, 200, 215, 160), Shapes.Circle, new Vector2(0, -42), new Vector2(240, 34));
-            BossPart("Tail", green, Shapes.Triangle, new Vector2(-98, -16), new Vector2(46, 70), 90);
+            Ambient.Add(BossPart("Tail", green, Shapes.Triangle, new Vector2(-98, -16), new Vector2(46, 70), 90), Ambient.Mode.Sway, 12, 3);
             BossPart("Body", green, Shapes.Rounded, new Vector2(-20, -16), new Vector2(150, 54));
             BossPart("Belly", light, Shapes.Rounded, new Vector2(-20, -32), new Vector2(130, 18));
             for (int i = 0; i < 5; i++) BossPart("Back Bump", new Color32(66, 136, 74, 255), Shapes.Circle, new Vector2(-78 + i * 26, 10), new Vector2(18, 16));
@@ -608,7 +752,7 @@ namespace KnowledgeIsland
                 for (int i = 0; i < 4; i++)
                 {
                     float angle = side * (20 + i * 22);
-                    BossPart("Leg", legs, Shapes.Rounded, new Vector2(side * (44 + i * 3), 18 - i * 16), new Vector2(66, 9), angle);
+                    Ambient.Add(BossPart("Leg", legs, Shapes.Rounded, new Vector2(side * (44 + i * 3), 18 - i * 16), new Vector2(66, 9), angle), Ambient.Mode.Sway, 9, 7, i * 1.6f + (side > 0 ? 0 : 1.6f));   // crawling legs
                 }
             BossPart("Abdomen", body, Shapes.Circle, new Vector2(0, 26), new Vector2(96, 90));
             BossPart("Stripe", new Color32(170, 130, 210, 255), Shapes.Rounded, new Vector2(0, 40), new Vector2(50, 10));
@@ -627,8 +771,8 @@ namespace KnowledgeIsland
             var fur = new Color32(122, 80, 52, 255);
             var face = new Color32(234, 198, 152, 255);
             BossPart("Vine", new Color32(118, 150, 58, 255), Shapes.Rounded, new Vector2(16, 200), new Vector2(9, 280));
-            BossPart("Raised Arm", fur, Shapes.Rounded, new Vector2(14, 64), new Vector2(18, 70), -10);
-            BossPart("Hand", face, Shapes.Circle, new Vector2(16, 98), new Vector2(18, 18));
+            Ambient.Add(BossPart("Raised Arm", fur, Shapes.Rounded, new Vector2(14, 64), new Vector2(18, 70), -10), Ambient.Mode.Bob, 5, 3);
+            Ambient.Add(BossPart("Hand", face, Shapes.Circle, new Vector2(16, 98), new Vector2(18, 18)), Ambient.Mode.Bob, 5, 3);
             BossPart("Leg", fur, Shapes.Rounded, new Vector2(-16, -64), new Vector2(18, 44), 15);
             BossPart("Leg", fur, Shapes.Rounded, new Vector2(16, -64), new Vector2(18, 44), -15);
             BossPart("Body", fur, Shapes.Circle, new Vector2(0, -24), new Vector2(70, 82));
@@ -650,14 +794,14 @@ namespace KnowledgeIsland
             var dark = new Color32(150, 48, 38, 255);
             BossPart("Anthill", new Color32(150, 104, 62, 255), Shapes.Circle, new Vector2(10, -64), new Vector2(240, 120));
             BossPart("Anthill Hole", new Color32(80, 52, 32, 255), Shapes.Circle, new Vector2(60, -40), new Vector2(30, 18));
-            BossPart("Wing", new Color32(255, 255, 255, 140), Shapes.Leaf, new Vector2(-20, 34), new Vector2(40, 90), 60);
-            BossPart("Wing", new Color32(255, 255, 255, 140), Shapes.Leaf, new Vector2(-6, 38), new Vector2(36, 80), 35);
+            Ambient.Add(BossPart("Wing", new Color32(255, 255, 255, 140), Shapes.Leaf, new Vector2(-20, 34), new Vector2(40, 90), 60), Ambient.Mode.Flap, 10, 16);
+            Ambient.Add(BossPart("Wing", new Color32(255, 255, 255, 140), Shapes.Leaf, new Vector2(-6, 38), new Vector2(36, 80), 35), Ambient.Mode.Flap, 10, 16, .5f);
             for (int i = 0; i < 3; i++) BossPart("Leg", dark, Shapes.Rounded, new Vector2(-10 + i * 18, -38), new Vector2(8, 34), -20 + i * 20);
             BossPart("Abdomen", shell, Shapes.Circle, new Vector2(-52, -6), new Vector2(104, 74));
             BossPart("Abdomen Stripe", dark, Shapes.Rounded, new Vector2(-52, -6), new Vector2(12, 60));
             BossPart("Thorax", shell, Shapes.Circle, new Vector2(4, 4), new Vector2(48, 44));
-            BossPart("Antenna", dark, Shapes.Rounded, new Vector2(44, 70), new Vector2(5, 40), -25);
-            BossPart("Antenna", dark, Shapes.Rounded, new Vector2(66, 66), new Vector2(5, 40), -50);
+            Ambient.Add(BossPart("Antenna", dark, Shapes.Rounded, new Vector2(44, 70), new Vector2(5, 40), -25), Ambient.Mode.Sway, 12, 4);   // commanding antennae
+            Ambient.Add(BossPart("Antenna", dark, Shapes.Rounded, new Vector2(66, 66), new Vector2(5, 40), -50), Ambient.Mode.Sway, 12, 4, 1.2f);
             BossPart("Head", new Color32(214, 90, 66, 255), Shapes.Circle, new Vector2(52, 30), new Vector2(64, 60));
             Eye(new Vector2(44, 34), 20);
             Eye(new Vector2(64, 34), 20);

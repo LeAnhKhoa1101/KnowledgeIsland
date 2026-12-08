@@ -8,4 +8,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/ForestBridge.unity
     guid: 7b9efe83296f4e92b632bf9ed4090aae
+  - enabled: 1
+    path: Assets/Scenes/Museum.unity
+    guid: 030e612f6d22195489dedbd56fb596d2
   m_configObjects: {}

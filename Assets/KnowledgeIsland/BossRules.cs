@@ -36,8 +36,14 @@ namespace KnowledgeIsland
 
         public int AnswerCorrect()
         {
+            return AnswerCorrect(1);
+        }
+
+        // multiplier 2 = power crystal (Shop item): the next correct answer deals double damage.
+        public int AnswerCorrect(int multiplier)
+        {
             if (Over) return 0;
-            int damage = NextDamage;
+            int damage = NextDamage * Math.Max(1, Math.Min(3, multiplier));
             Streak++;
             Asked++;
             Correct++;
@@ -52,6 +58,22 @@ namespace KnowledgeIsland
             Streak = 0;
             Asked++;
             Hearts = Math.Max(0, Hearts - 1);
+        }
+
+        // Protection shield (Shop item): the wrong answer still counts (streak lost) but no heart is lost.
+        public void AnswerWrongBlocked()
+        {
+            if (Over) return;
+            Streak = 0;
+            Asked++;
+        }
+
+        // Restoring potion (Shop item): one heart back, never above the maximum.
+        public bool RestoreHeart()
+        {
+            if (Over || Hearts >= MaxHearts) return false;
+            Hearts++;
+            return true;
         }
     }
 

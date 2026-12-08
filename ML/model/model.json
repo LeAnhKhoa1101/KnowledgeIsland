@@ -1,0 +1,40 @@
+{
+  "file": "sketch_cnn.bin",
+  "architecture": "conv16-pool-conv32-pool-conv64-pool-dense128-dense6",
+  "classes": [
+    "crocodile",
+    "spider",
+    "monkey",
+    "ant",
+    "bird",
+    "other"
+  ],
+  "labelsVi": [
+    "C\u00E1 s\u1EA5u",
+    "Nh\u1EC7n",
+    "Kh\u1EC9 (h\u1ECD h\u00E0ng c\u1EE7a tinh tinh)",
+    "Ki\u1EBFn",
+    "Chim (k\u1EC1n k\u1EC1n l\u00E0 m\u1ED9t lo\u00E0i chim)",
+    "Ch\u01B0a nh\u1EADn ra"
+  ],
+  "museumCreature": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    -1
+  ],
+  "confidenceThreshold": 0.44,
+  "preprocessing": {
+    "description": "bbox centred, longest side = 1-2*padding, anti-aliased lines on 112x112, 4x4 average to 28x28, ink=1",
+    "size": 28,
+    "supersample": 4,
+    "padding": 0.12,
+    "strokeWidth": 0.06,
+    "yAxis": "down",
+    "minRelativeExtent": 0.04
+  },
+  "dataset": "Quick, Draw! (Google), simplified drawings, CC BY 4.0 \u2014 https://github.com/googlecreativelab/quickdraw-dataset",
+  "testAccuracy": 0.944
+}

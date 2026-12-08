@@ -1,0 +1,430 @@
+# YÊU CẦU PHÁT TRIỂN SHOP VẬT PHẨM – KNOWLEDGE ISLAND
+
+Hãy tiếp tục phát triển trên phiên bản mới nhất của dự án KnowledgeIsland hiện tại. Tôi muốn bổ sung hệ thống Shop vật phẩm, tiền tệ, túi đồ và trang phục nhân vật nhằm tăng chiều sâu gameplay, tạo động lực cho người chơi tích lũy phần thưởng và tiếp tục khám phá hòn đảo.
+
+Hãy triển khai đầy đủ các chức năng dưới đây vào mã nguồn thực tế, đảm bảo đồng nhất với phong cách đồ họa và cơ chế gameplay hiện tại.
+
+## 1. Yêu cầu chung
+
+- Game hướng đến trẻ em từ 6–13 tuổi.
+- Sử dụng Unity, hỗ trợ máy tính và điện thoại Android màn hình ngang.
+- Phong cách đồ họa Cartoon Fantasy Adventure.
+- Giao diện phải đẹp, sinh động, có cảm giác như một trò chơi thương mại thực tế, không sử dụng các nút bấm và hình khối thô sơ.
+- Toàn bộ giao diện sử dụng tiếng Việt, dễ đọc và không bị lỗi font.
+- Không sử dụng tiền thật, không tích hợp nạp tiền, quảng cáo hoặc giao dịch ngẫu nhiên có trả phí.
+- Không làm mất hoặc ảnh hưởng đến các chức năng đã hoàn thiện của dự án.
+
+## 2. Hệ thống tiền tệ
+
+Bổ sung đơn vị tiền tệ Gold (vàng) vào game.
+
+Phân biệt rõ ba loại tài nguyên:
+
+- Gold: sử dụng để mua vật phẩm và trang phục.
+- XP: sử dụng để tăng cấp độ nhân vật.
+- Sao: đánh giá thành tích hoàn thành màn chơi.
+
+Hiển thị số vàng hiện tại trên thanh trạng thái cùng với XP và cấp độ.
+
+### Cơ chế nhận vàng
+
+| Hoạt động | Phần thưởng |
+|---|---:|
+| Trả lời đúng một phép toán | 10 vàng |
+| Trả lời đúng liên tiếp 3 câu | Thưởng 20 vàng |
+| Hoàn thành màn chơi 1 sao | 30 vàng |
+| Hoàn thành màn chơi 2 sao | 50 vàng |
+| Hoàn thành màn chơi 3 sao | 80 vàng |
+| Lần đầu hoàn thành một màn | Thưởng 100 vàng |
+| Lần đầu đánh bại Boss cuối | Thưởng 300 vàng |
+| Lần đầu khám phá mỗi sinh vật bằng AR thành công | 30 vàng |
+
+Các phần thưởng thông thường được cộng dồn. Phần thưởng lần đầu chỉ được nhận một lần duy nhất.
+
+Khi nhận vàng, cần có animation đồng xu bay về thanh tiền tệ, hiệu ứng phát sáng và âm thanh nhận thưởng.
+
+Không cho phép số vàng bị âm, nhận trùng phần thưởng hoặc lợi dụng việc thoát màn để kiếm vàng liên tục.
+
+Các thông số phần thưởng cần dễ dàng chỉnh sửa để cân bằng game sau này.
+
+## 3. Hệ thống Shop vật phẩm
+
+Tên cửa hàng: **Tiệm đồ nhà thám hiểm**.
+
+Thêm nút Shop trên Main Menu và bản đồ hòn đảo. Sử dụng biểu tượng cửa hàng hoặc túi vàng, không làm giao diện chính trở nên chật chội.
+
+### Thiết kế cửa hàng
+
+Thiết kế cửa hàng theo phong cách tiệm đồ phép thuật trong thế giới phiêu lưu:
+
+- Kệ gỗ trưng bày vật phẩm.
+- Rương kho báu.
+- Bình thuốc phép thuật.
+- Tinh thể phát sáng.
+- Đèn lồng và ánh sáng môi trường.
+- Nhân vật NPC bán hàng có animation đứng yên, chớp mắt và chào người chơi.
+- Hiệu ứng chuyển động nhẹ cho các vật phẩm quý.
+- Nút bấm có animation và âm thanh tương tác.
+
+Chia giao diện thành ba tab:
+
+1. Vật phẩm hỗ trợ.
+2. Trang phục.
+3. Túi đồ.
+
+Mỗi vật phẩm phải hiển thị:
+
+- Hình ảnh hoặc icon riêng.
+- Tên vật phẩm.
+- Mô tả công dụng.
+- Giá mua.
+- Số lượng đang sở hữu.
+- Điều kiện mở khóa nếu có.
+- Nút Mua.
+
+Khi chọn vật phẩm, hiển thị thông tin chi tiết và hộp thoại xác nhận giao dịch.
+
+Cho phép mua 1, 3 hoặc 5 vật phẩm cùng lúc.
+
+Nếu không đủ vàng, hiển thị thông báo thân thiện và không thực hiện giao dịch.
+
+## 4. Danh sách vật phẩm hỗ trợ
+
+### 4.1. Đồng hồ thời gian
+
+- Giá: 50 vàng.
+- Công dụng: cộng thêm 10 giây cho phép toán hiện tại.
+- Chỉ sử dụng khi câu hỏi đang trong thời gian trả lời.
+- Không sử dụng khi câu hỏi đã kết thúc hoặc AI đang chờ xác nhận.
+- Hiệu ứng: đồng hồ phát sáng, thời gian tăng lên và hiển thị +10s.
+- Giới hạn: tối đa một lần mỗi câu hỏi.
+
+### 4.2. Khiên bảo vệ
+
+- Giá: 80 vàng.
+- Công dụng: bảo vệ người chơi khỏi một lượt trả lời sai hoặc hết giờ.
+- Khi kích hoạt, tạo một lớp khiên phát sáng quanh nhân vật.
+- Khi người chơi trả lời sai, khiên sẽ vỡ nhưng không mất lượt.
+- Không cho phép kích hoạt nhiều khiên cùng lúc.
+- Không tiêu hao khiên do lỗi nhận diện chữ viết hoặc lỗi kết nối AI.
+
+### 4.3. Sách thông thái
+
+- Giá: 60 vàng.
+- Công dụng: cung cấp gợi ý cách giải phép toán hiện tại.
+- Không hiển thị trực tiếp đáp án đúng.
+- Hỗ trợ phép cộng, trừ, nhân và chia.
+
+Ví dụ:
+
+Phép toán: 18 + 9 = ?
+
+Gợi ý: Hãy cộng 18 với 10, sau đó trừ đi 1.
+
+- Có animation sách mở ra và ánh sáng phép thuật.
+- Mỗi câu hỏi chỉ được sử dụng một lần.
+
+### 4.4. Bùa may mắn
+
+- Giá: 100 vàng.
+- Công dụng: nhân đôi phần thưởng vàng khi hoàn thành màn chơi.
+- Có hiệu lực trong một lượt chơi.
+- Không cộng dồn nhiều bùa may mắn.
+- Chỉ nhân đôi phần thưởng vàng hoàn thành màn thông thường, không nhân đôi XP, số sao hoặc các phần thưởng lần đầu.
+- Hiển thị biểu tượng trạng thái khi đang kích hoạt.
+
+### 4.5. Bình hồi phục
+
+- Giá: 120 vàng.
+- Công dụng: khôi phục một lượt sai đã mất.
+- Không vượt quá số lượt tối đa của màn chơi.
+- Không sử dụng nếu người chơi chưa mất lượt nào.
+- Hiệu ứng hồi phục màu xanh, ánh sáng và âm thanh riêng.
+- Giới hạn tối đa hai bình mỗi màn.
+
+### 4.6. Tinh thể sức mạnh
+
+- Giá: 150 vàng.
+- Chỉ sử dụng trong màn chiến đấu Boss.
+- Công dụng: tăng gấp đôi sát thương của đòn tấn công tiếp theo nếu người chơi trả lời đúng.
+- Không tự động gây sát thương nếu chưa giải đúng phép toán.
+- Không bị tiêu hao do AI nhận diện nhầm hoặc lỗi Backend.
+- Không cho phép kích hoạt nhiều tinh thể cùng lúc.
+- Có animation tích tụ năng lượng, thi triển phép thuật và hiệu ứng va chạm lên Boss.
+
+Tất cả vật phẩm cần có icon đẹp, đồng nhất phong cách Cartoon Fantasy Adventure, dễ phân biệt và có hiệu ứng sử dụng riêng.
+
+## 5. Hệ thống túi đồ Inventory
+
+Xây dựng hệ thống Inventory để quản lý toàn bộ vật phẩm và trang phục người chơi đã mua.
+
+Túi đồ cần có:
+
+- Giao diện dạng lưới vật phẩm.
+- Icon vật phẩm.
+- Tên và công dụng.
+- Số lượng sở hữu.
+- Phân loại vật phẩm.
+- Nút sử dụng hoặc trang bị phù hợp.
+- Trạng thái vật phẩm đang được kích hoạt.
+- Thông báo khi túi đồ trống.
+- Hiệu ứng khi nhận thêm vật phẩm.
+
+Không cho phép sử dụng vật phẩm khi không còn số lượng hoặc không đáp ứng điều kiện sử dụng.
+
+Chỉ giảm số lượng khi vật phẩm được sử dụng hợp lệ hoặc hiệu ứng được kích hoạt thành công.
+
+## 6. Thanh vật phẩm trong gameplay – Quick Inventory
+
+Trong mỗi màn chơi, bổ sung thanh vật phẩm sử dụng nhanh ở góc dưới bên phải màn hình.
+
+Yêu cầu:
+
+- Hiển thị icon vật phẩm và số lượng hiện có.
+- Người chơi có thể sử dụng trực tiếp mà không cần rời màn.
+- Tự động hiển thị các vật phẩm phù hợp với màn đang chơi.
+- Vật phẩm không thể sử dụng phải được làm mờ.
+- Có tooltip hoặc bảng mô tả ngắn khi chọn vật phẩm.
+- Hiển thị rõ vật phẩm đang có hiệu lực.
+- Có animation và âm thanh khi sử dụng.
+- Không che khuất câu hỏi, nhân vật, Boss, ô viết tay hoặc đồng hồ đếm ngược.
+- Hỗ trợ thao tác bằng chuột và cảm ứng.
+- Không để thao tác bấm vật phẩm bị nhầm thành thao tác viết chữ số.
+
+Tinh thể sức mạnh chỉ xuất hiện trong màn Boss.
+
+## 7. Hệ thống trang phục nhân vật – Skin Shop
+
+Bổ sung Shop trang phục để người chơi có thể thay đổi ngoại hình nhân vật chính.
+
+Danh sách trang phục:
+
+| Trang phục | Giá | Điều kiện |
+|---|---:|---|
+| Nhà thám hiểm | Miễn phí | Mặc định |
+| Hộ vệ rừng xanh | 450 vàng | Không |
+| Hiệp sĩ ánh sáng | 500 vàng | Không |
+| Thuyền trưởng | 600 vàng | Không |
+| Pháp sư tri thức | 750 vàng | Không |
+| Chiến binh rồng | 1.500 vàng | Hoàn thành Boss cuối |
+
+Mỗi trang phục cần có:
+
+- Hình ảnh nhân vật riêng.
+- Trang phục, màu sắc và phụ kiện khác nhau.
+- Sprite Sheet hoặc hệ thống animation tương ứng.
+- Animation Idle, Walk, Run, Jump, Attack, Victory và Defeat phù hợp với gameplay.
+- Giao diện xem trước nhân vật.
+- Nút Mua.
+- Nút Trang bị.
+- Trạng thái Đang sử dụng.
+- Trạng thái Đã sở hữu hoặc Chưa mở khóa.
+
+Khi trang bị Skin mới, ngoại hình nhân vật phải thay đổi thực sự trong tất cả các màn chơi, không chỉ thay đổi hình ảnh trong Shop.
+
+Skin chỉ mang tính thẩm mỹ, không cộng sát thương hoặc tạo lợi thế làm mất cân bằng game.
+
+Không cho phép mua lại trang phục đã sở hữu.
+
+## 8. Hiệu ứng đồ họa và Animation
+
+Đây là yêu cầu quan trọng. Tôi không muốn Shop chỉ là các khung hình chữ nhật chứa văn bản và nút bấm đơn giản.
+
+Hãy nâng cấp đồ họa theo hướng giống game thực tế:
+
+- Sử dụng asset độc lập, hình ảnh chất lượng cao.
+- Icon vật phẩm được thiết kế riêng, không sử dụng emoji làm icon chính thức.
+- Nút bấm có viền vàng, gradient, bóng đổ và hiệu ứng khi nhấn.
+- Animation mở và đóng Shop.
+- Animation chuyển tab.
+- Animation vật phẩm lơ lửng.
+- Hiệu ứng ánh sáng cho vật phẩm được lựa chọn.
+- Hiệu ứng đồng xu khi mua hàng.
+- Animation nhận vật phẩm.
+- Animation mở khóa trang phục.
+- Hiệu ứng chuyển đổi trang phục.
+- NPC có chuyển động và biểu cảm.
+- Nhạc nền cửa hàng riêng.
+- Âm thanh mua hàng, không đủ vàng, trang bị và sử dụng vật phẩm.
+
+Ưu tiên sử dụng tài nguyên miễn phí có giấy phép phù hợp. Nếu cần thêm asset từ bên ngoài, hãy lựa chọn bộ tài nguyên đồng nhất với phong cách hiện tại.
+
+Không sử dụng ảnh chụp toàn bộ giao diện làm giao diện tĩnh. Hình ảnh, nút bấm, văn bản, số vàng và vật phẩm phải là các thành phần độc lập có thể tương tác và cập nhật theo dữ liệu thực tế.
+
+## 9. Tích hợp vật phẩm với gameplay sáu màn
+
+### Màn 1 – Cây cầu trong rừng
+
+- Đồng hồ giúp tăng thời gian trả lời.
+- Khiên bảo vệ ngăn ván cầu bị phá hủy trong một lượt sai.
+- Bình hồi phục khôi phục một lượt đã mất.
+- Sách thông thái cung cấp gợi ý phép cộng.
+
+### Màn 2 – Bến thuyền
+
+- Khiên bảo vệ giúp thuyền tránh bị hư hại.
+- Bình hồi phục sửa một phần hư hại tương ứng với một lượt đã mất.
+- Đồng hồ và sách hỗ trợ giải toán.
+
+### Màn 3 – Vườn phép tính
+
+- Vật phẩm hỗ trợ người chơi hoàn thành thử thách thu thập vật phẩm và đánh thức khu vườn.
+- Hiệu ứng sử dụng vật phẩm phải phù hợp với môi trường.
+
+### Màn 4 – Hang đá bí ẩn
+
+- Giữ cơ chế AI nhận diện chữ viết.
+- Giữ khả năng tự động hiển thị một hoặc hai ô đáp án.
+- AI tự nhận diện sau khi người chơi ngừng viết.
+- Hỏi lại số AI đọc được trước khi chấm đáp án.
+- Vật phẩm hỗ trợ không được làm ảnh hưởng đến quá trình nhận diện.
+
+### Màn 5 – Tháp tri thức
+
+- Sử dụng AI để giải mật mã.
+- Vật phẩm hỗ trợ giúp người chơi vượt qua các phong ấn và thử thách.
+- Giữ đồng hồ đếm ngược và hộp thoại xác nhận chữ viết.
+
+### Màn 6 – Rồng hộ vệ
+
+- Bổ sung hiệu ứng đặc biệt khi sử dụng tinh thể sức mạnh.
+- Khiên bảo vệ có thể chặn một lượt phản công.
+- Bình hồi phục khôi phục một lượt đã mất.
+- Đồng hồ tăng thời gian giải toán.
+- Trả lời đúng mới được thực hiện đòn tấn công.
+- Boss có hiệu ứng nhận sát thương, mất khiên, phản công và thất bại.
+
+Không để vật phẩm làm mất đi mục tiêu giáo dục của trò chơi.
+
+## 10. Hệ thống lưu trữ dữ liệu
+
+Lưu lại đầy đủ các thông tin:
+
+- Số vàng hiện tại.
+- XP và cấp độ.
+- Số sao từng màn.
+- Tiến trình mở khóa màn chơi.
+- Số lượng từng vật phẩm.
+- Danh sách Skin đã sở hữu.
+- Skin đang trang bị.
+- Sinh vật đã mở khóa.
+- Các phần thưởng lần đầu đã nhận.
+
+Dữ liệu phải được lưu khi mua vật phẩm, sử dụng vật phẩm, trang bị Skin, nhận thưởng và hoàn thành màn chơi.
+
+Khi đóng và mở lại game, dữ liệu không được mất.
+
+Mở rộng hệ thống đồng bộ Cloud và Backend hiện tại để hỗ trợ Gold, Inventory và Skin.
+
+Đảm bảo:
+
+- Tương thích với dữ liệu lưu từ các phiên bản cũ.
+- Không làm mất tiến trình hiện tại khi nâng cấp.
+- Không nhân đôi vật phẩm khi tải dữ liệu nhiều lần.
+- Xử lý hợp lý khi mất mạng.
+- Shop vẫn có thể hoạt động với dữ liệu cục bộ khi chưa kết nối Cloud.
+- Không tự động ghi đè tiến trình người chơi mà không có cơ chế xác nhận hoặc xử lý xung đột phù hợp.
+
+## 11. Kiến trúc mã nguồn
+
+Hãy tổ chức mã nguồn rõ ràng, có tính module, dễ bảo trì và mở rộng.
+
+Có thể sử dụng các thành phần sau hoặc điều chỉnh cho phù hợp với kiến trúc hiện tại:
+
+- ItemData.cs: định nghĩa thông tin vật phẩm.
+- ItemDatabase.cs: quản lý danh sách vật phẩm.
+- CurrencyManager.cs: quản lý vàng.
+- RewardManager.cs: xử lý phần thưởng.
+- ShopManager.cs: xử lý giao dịch.
+- InventoryManager.cs: quản lý túi đồ.
+- ItemEffectController.cs: xử lý hiệu ứng vật phẩm.
+- SkinData.cs: thông tin trang phục.
+- SkinManager.cs: quản lý trang phục.
+- ShopUI.cs: giao diện Shop.
+- InventoryUI.cs: giao diện túi đồ.
+- QuickInventoryUI.cs: thanh vật phẩm trong gameplay.
+- SaveManager.cs: lưu trữ dữ liệu.
+- CloudSyncManager.cs: đồng bộ dữ liệu.
+
+Ưu tiên sử dụng ScriptableObject cho dữ liệu vật phẩm và trang phục.
+
+Sử dụng lại những hệ thống có sẵn nếu dự án đã có chức năng tương đương. Không tạo các Manager trùng lặp gây xung đột.
+
+Giá bán, phần thưởng, giới hạn sử dụng và hiệu ứng vật phẩm phải dễ dàng cấu hình mà không cần chỉnh sửa nhiều file mã nguồn.
+
+## 12. Những chức năng bắt buộc phải giữ nguyên
+
+- Cốt truyện xuyên suốt sáu màn chơi.
+- Gameplay riêng của từng màn.
+- Unity 2D và Unity 3D.
+- Bảo tàng sinh vật 3D.
+- Điều khiển xoay, phóng to và thu nhỏ mô hình.
+- AR Foundation và ARCore.
+- Deep Learning CNN.
+- AI nhận diện chữ số tự động.
+- Nhận diện đáp án từ 0–99.
+- Tự động hiển thị một hoặc hai ô viết.
+- Hộp thoại xác nhận số AI đọc được.
+- Đồng hồ đếm ngược.
+- Docker và FastAPI.
+- Cloud trong phần Cài đặt.
+- Hệ thống XP, cấp độ, số sao và mở khóa.
+- Cấu hình Android hiện tại.
+- Các tài nguyên đồ họa, animation và âm thanh đã có.
+
+## 13. Tối ưu hiệu năng
+
+Vì game hướng đến thiết bị Android, cần chú ý:
+
+- Tối ưu kích thước texture.
+- Sử dụng Sprite Atlas khi phù hợp.
+- Object Pooling cho đồng xu và Particle Effects.
+- Hạn chế tạo GameObject liên tục.
+- Hạn chế cấp phát bộ nhớ không cần thiết.
+- Không để animation hoặc hiệu ứng làm giật lag game.
+- Không gây ảnh hưởng đến quá trình gọi API nhận diện AI.
+- Giao diện tự điều chỉnh theo tỷ lệ màn hình.
+- Không để chữ, nút bấm hoặc vật phẩm bị cắt.
+- Ưu tiên giữ tương thích với Render Pipeline và các package hiện tại.
+
+## 14. Yêu cầu kiểm tra chức năng
+
+Kiểm tra cơ bản các trường hợp sau trong quá trình phát triển:
+
+- Mua vật phẩm khi đủ vàng.
+- Mua vật phẩm khi không đủ vàng.
+- Mua nhiều vật phẩm.
+- Không bị trừ vàng hai lần khi nhấn nút liên tục.
+- Sử dụng vật phẩm đúng và sai điều kiện.
+- Sử dụng vật phẩm khi đồng hồ sắp hết giờ.
+- Sử dụng vật phẩm trong màn AI.
+- AI nhận diện sai không làm mất vật phẩm hoặc lượt chơi không hợp lý.
+- Mua và trang bị Skin.
+- Skin xuất hiện trong gameplay.
+- Lưu và tải lại Inventory.
+- Đồng bộ dữ liệu không bị nhân đôi.
+- Không nhận trùng phần thưởng lần đầu.
+- Không ảnh hưởng đến các chức năng hiện tại.
+
+Phần kiểm thử toàn diện, tài liệu kiểm thử và video demo sẽ thực hiện sau khi hoàn thiện toàn bộ trò chơi.
+
+## 15. Yêu cầu về sản phẩm bàn giao
+
+Hãy thực hiện trực tiếp trên mã nguồn phiên bản mới nhất của dự án, không chỉ đưa ra ý tưởng, ảnh minh họa hoặc các đoạn code rời rạc.
+
+Trước khi chỉnh sửa, hãy kiểm tra cấu trúc dự án, mã nguồn, tài nguyên và Backend hiện có.
+
+Sau khi hoàn thành:
+
+- Đóng gói toàn bộ phần nâng cấp thành một file ZIP.
+- Cung cấp đầy đủ Scripts, Resources, Prefabs, Sprites, Animations và các tài nguyên cần thiết.
+- Nếu thay đổi Backend, cung cấp đầy đủ file Backend cập nhật và hướng dẫn chạy Docker.
+- Giữ các file .meta cần thiết để tránh lỗi tham chiếu trong Unity.
+- Cung cấp hướng dẫn tích hợp rõ ràng.
+- Liệt kê những file đã thêm hoặc chỉnh sửa.
+- Không bắt tôi phải tự viết thêm từng đoạn code hoặc tự thiết kế lại giao diện.
+- Ưu tiên tích hợp tự động hoặc cung cấp công cụ cài đặt nâng cấp nếu phù hợp.
+- Nêu rõ chức năng nào đã triển khai, chức năng nào đã kiểm tra và chức năng nào chưa thể xác minh.
+- Không tuyên bố đã chạy thành công trên Unity hoặc Android nếu chưa thực sự kiểm tra.
+
+Mục tiêu cuối cùng là xây dựng hệ thống Shop hoàn chỉnh, có tính tương tác cao, đồ họa đẹp và kết nối tự nhiên với gameplay của Đảo Tri Thức, tạo cảm giác như một trò chơi phiêu lưu giáo dục thực sự chứ không phải ứng dụng trắc nghiệm đơn giản có thêm cửa hàng.

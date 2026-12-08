@@ -1,0 +1,116 @@
+{
+  "generated": "2026-12-04T12:22:28",
+  "classes": [
+    "crocodile",
+    "spider",
+    "monkey",
+    "ant",
+    "bird",
+    "other"
+  ],
+  "train": 121600,
+  "validation": 13510,
+  "test": 13510,
+  "bestEpoch": 12,
+  "epochs": 14,
+  "validationAccuracy": 0.9443,
+  "testAccuracy": 0.944,
+  "testCrossEntropy": 0.1639,
+  "confidenceThreshold": 0.44,
+  "testAcceptedCoverage": 0.9794,
+  "testAcceptedPrecision": 0.9502,
+  "perClass": [
+    {
+      "label": "crocodile",
+      "precision": 0.9657,
+      "recall": 0.9622,
+      "f1": 0.9639,
+      "support": 2222
+    },
+    {
+      "label": "spider",
+      "precision": 0.9418,
+      "recall": 0.9541,
+      "f1": 0.9479,
+      "support": 2222
+    },
+    {
+      "label": "monkey",
+      "precision": 0.9391,
+      "recall": 0.9572,
+      "f1": 0.9481,
+      "support": 2222
+    },
+    {
+      "label": "ant",
+      "precision": 0.9515,
+      "recall": 0.9437,
+      "f1": 0.9476,
+      "support": 2222
+    },
+    {
+      "label": "bird",
+      "precision": 0.9292,
+      "recall": 0.928,
+      "f1": 0.9286,
+      "support": 2222
+    },
+    {
+      "label": "other",
+      "precision": 0.9372,
+      "recall": 0.9204,
+      "f1": 0.9287,
+      "support": 2400
+    }
+  ],
+  "confusion": [
+    [
+      2138,
+      9,
+      3,
+      22,
+      40,
+      10
+    ],
+    [
+      9,
+      2120,
+      5,
+      37,
+      12,
+      39
+    ],
+    [
+      2,
+      5,
+      2127,
+      10,
+      40,
+      38
+    ],
+    [
+      19,
+      45,
+      13,
+      2097,
+      24,
+      24
+    ],
+    [
+      25,
+      17,
+      66,
+      15,
+      2062,
+      37
+    ],
+    [
+      21,
+      55,
+      51,
+      23,
+      41,
+      2209
+    ]
+  ]
+}

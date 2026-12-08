@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>KnowledgeIsland.Recognizer</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <!-- Local runs: copy the trained model next to the binary. Docker copies it explicitly. -->
+    <None Include="..\..\ML\model\sketch_cnn.bin;..\..\ML\model\model.json" Link="model\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\ML\model\sketch_cnn.bin')" />
+  </ItemGroup>
+</Project>

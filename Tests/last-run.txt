@@ -1,0 +1,23 @@
+Last run: 2026-12-08 19:08 (Windows PowerShell 5.1; API = local ProgressApi Release build on :8080)
+== Check-ProgressRules
+PASS: 64 progression rule checks. Unity UI and PlayerPrefs not exercised.
+== Check-QuestionBank
+  Level 4 '? + 7 = 15' -> boss level 6 '4 x 2 = ?'
+  Level 5 '46 + 28 = ?' -> boss level 7 '? x 8 = 32'
+  Level 6 '40 : 5 = ?' -> boss level 8 '29 x 4 = ?'
+PASS: 12517 question-bank checks.
+== Check-BossAndBoat
+PASS: 8758 boss and boat rule checks.
+== Check-ShopRules
+Check-ShopRules: 4034 checks passed
+== Check-ProgressApi
+PASS  user A unaffected by user B
+PASS  out-of-range values rejected/clamped
+
+18 passed, 0 failed  (API http://localhost:8080)
+== Check-EconomyApi
+PASS  cannot equip a skin that is not owned
+PASS  restore on another device: gold, items, skins
+
+24 passed, 0 failed  (economy API http://localhost:8080)
+== Unity Editor (Play Mode, 2026-12-08): timers stages 1-5 running (25/25/20/30/30 s), timeout on stage 1 -> 1 mistake; quantity stepper 1..5; UI buy 3 shields; shop items = shield,book,charm,potion,crystal; clock refund 3x50 and 2x50 once, earned unchanged; logo + loading screen shown; 0 console errors in player flows. Android device NOT tested.
