@@ -1,7 +1,7 @@
 # Black-box checks of the running progress API (local process or Docker container).
-#   powershell -ExecutionPolicy Bypass -File .\Check-ProgressApi.ps1 [-BaseUrl http://localhost:8080]
+#   powershell -ExecutionPolicy Bypass -File .\Check-ProgressApi.ps1 [-BaseUrl http://localhost:8000]
 # Creates two throw-away accounts with random names. Prints PASS/FAIL per check; exit code = failures.
-param([string]$BaseUrl = "http://localhost:8080")
+param([string]$BaseUrl = "http://localhost:8000")
 $ErrorActionPreference = "Stop"
 $fail = 0; $pass = 0
 function Check($name, $ok, $detail = "") {

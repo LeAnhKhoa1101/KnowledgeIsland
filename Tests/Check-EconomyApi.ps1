@@ -1,7 +1,7 @@
 ﻿# Black-box checks of the shop economy on the running progress API (gold, purchases, item use, skins).
-#   powershell -ExecutionPolicy Bypass -File .\Check-EconomyApi.ps1 [-BaseUrl http://localhost:8080]
+#   powershell -ExecutionPolicy Bypass -File .\Check-EconomyApi.ps1 [-BaseUrl http://localhost:8000]
 # Creates a throw-away account. Prints PASS/FAIL per check; exit code = failures.
-param([string]$BaseUrl = "http://localhost:8080")
+param([string]$BaseUrl = "http://localhost:8000")
 $ErrorActionPreference = "Stop"
 $fail = 0; $pass = 0
 function Check($name, $ok, $detail = "") {
