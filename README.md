@@ -1,7 +1,7 @@
 # Đảo Tri Thức – Knowledge Island
 
 Game học toán cho trẻ 6–13 tuổi. Unity 6000.6.12f1, Android màn hình ngang, không AR.
-Phần chơi chính là 2D; có thêm **bảo tàng sinh vật 3D**, **đồng bộ cloud** (máy chủ ASP.NET Core + SQLite), **nhận diện hình vẽ bằng CNN** và cấu hình **Docker**.
+Phần chơi chính là 2D; có thêm **bảo tàng sinh vật 3D**, **đồng bộ cloud** (máy chủ ASP.NET Core + SQLite, bản sao số liệu lên **Adafruit IO** để xem trên Dashboard), **nhận diện hình vẽ bằng CNN** và cấu hình **Docker**.
 Giao diện dùng bộ Jungle GUI (`Resources/JungleUI`); nhân vật, boss, mô hình 3D và âm thanh được dựng bằng code khi chạy.
 
 ## Tài liệu bàn giao (`Docs/`)
@@ -18,6 +18,7 @@ Giao diện dùng bộ Jungle GUI (`Resources/JungleUI`); nhân vật, boss, mô
 | `08-Kich-ban-demo.md` | Chơi màn → mở sinh vật 3D → vẽ → đồng bộ |
 | `09-Con-thieu-gia-dinh-viec-can-lam.md` | Phần còn thiếu và việc bạn cần làm |
 | `10-Cua-hang-vat-pham.md` | Vàng, cửa hàng, vật phẩm, trang phục, đồng bộ kinh tế, đã/chưa kiểm thử |
+| `11-Adafruit-IO-va-Docker.md` | Adafruit IO Cloud (feeds, dashboard, tạo tài khoản/Key), Docker cổng 8000, kết nối Editor/Android, Swagger, khắc phục lỗi, đã/chưa kiểm thử |
 
 Thư mục khác: `Server/` (API tiến độ, dịch vụ nhận diện, compose), `ML/` (mã huấn luyện, model, kết quả), `Tests/` (kiểm thử tự động).
 

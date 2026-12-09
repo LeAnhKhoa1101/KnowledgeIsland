@@ -8,8 +8,9 @@
 | 2 | Chạy `docker compose up -d --build`, chạy `Tests/Check-ProgressApi.ps1`, chơi thử từ game, chụp log | Chưa có Docker | `03` mục 2 và 4 |
 | 3 | **Kiểm tra giấy phép bộ Jungle GUI** ở trang bạn đã tải, ghi tác giả + điều khoản vào `06` | Zip không có file giấy phép | `06` mục 1 |
 | 4 | Cài APK lên điện thoại thật, thử cảm ứng/hiệu năng | Không có thiết bị | `02` mục 5, `07` mục 7 |
-| 5 | Mở firewall cổng 8080 (mạng Private) để điện thoại kết nối | Cần quyền Admin | `02` mục 4 |
+| 5 | Mở firewall cổng 8000 (mạng Private) để điện thoại kết nối | Cần quyền Admin | `02` mục 4 |
 | 6 | (Nếu cần cloud thật) tạo tài khoản nhà cung cấp, cấu hình secret, ổ đĩa, HTTPS | Cần tài khoản, có thể phát sinh phí; nhóm không mua dịch vụ | `03` mục 5 |
+| 7 | **Điền Adafruit IO** vào `Server/.env` (`ADAFRUIT_IO_USERNAME`, `ADAFRUIT_IO_KEY`), chạy `adafruit-setup`, rồi `Tests/Check-AdafruitLive.ps1` sau khi chơi một màn | Cần Key tài khoản của bạn (bí mật) | `11` mục 6, 7, 11 |
 | 7 | Hỏi giảng viên ý nghĩa tiêu chí "IO cloud integration" | Chưa có mô tả | `01` mục 5 |
 | 8 | Tạo keystore phát hành nếu muốn nộp APK ký chính thức | Thuộc về bạn, không đưa vào git | `02` mục 5 |
 

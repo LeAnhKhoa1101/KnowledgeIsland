@@ -38,6 +38,10 @@ sao từng màn (6), điểm cao nhất từng màn, điểm lưu boss, số mà
 
 Chip ở menu chính và góc bảo tàng: "Chưa đăng nhập — tiến độ lưu trên máy này", "Đang đồng bộ…", "Đã đồng bộ lúc 12:30 • Tên", "Có thay đổi mới (n thay đổi chờ gửi)", "Mất kết nối — đã lưu trên máy (…)", lỗi máy chủ.
 
+## 6b. Adafruit IO (bản cập nhật 09/12/2026)
+
+Máy chủ gửi bản sao tóm tắt (XP, cấp, vàng, màn, sao, câu đúng/sai, % AI đoán trúng, trạng thái, JSON rút gọn) lên 10 feeds Adafruit IO sau mỗi lần đồng bộ, qua hàng đợi gộp và giới hạn tốc độ. Game có thêm Cài đặt ▸ **Lưu trữ và đồng bộ dữ liệu** (bật/tắt tự động đồng bộ, Đồng bộ ngay, Khôi phục tiến trình có so sánh hai bản lưu, Kiểm tra kết nối). Cổng máy chủ đổi từ 8080 sang **8000**. Xem `11-Adafruit-IO-va-Docker.md`.
+
 ## 7. Kết quả đã chạy (máy chủ local, xem `07`)
 
 Đăng ký → đồng bộ → cộng 3 câu đúng → đồng bộ → mô phỏng **cài lại ứng dụng** (xóa toàn bộ dữ liệu, device id mới) → đăng nhập: sao `[2,0,0,0,0,0]`, điểm 1100, đúng 12/sai 3, sinh vật `crocodile`, huy hiệu `stage_1` được khôi phục. Đổi sang máy chủ không tồn tại → "Mất kết nối … 1 thay đổi chờ gửi" → trả lại máy chủ → "Đã đồng bộ", máy chủ ghi `correct = 14` (không trùng).

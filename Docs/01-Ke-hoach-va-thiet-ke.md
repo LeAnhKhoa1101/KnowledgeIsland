@@ -24,7 +24,7 @@ Phiên bản: 04/12/2026 – Unity 6000.6.12f1 (Built-in render pipeline), .NET 
 │ SaveData (PlayerPrefs) ── hàng đợi thao tác chờ gửi            │
 │ CloudSync  ── HTTP/JSON ──┐                                    │
 └───────────────────────────┼────────────────────────────────────┘
-                            ▼  cổng 8080 (công khai)
+                            ▼  cổng 8000 (công khai)
               ┌──────────── progress-api (ASP.NET Core 8) ───────┐
               │ /api/auth/register, /api/auth/login  (PBKDF2)     │
               │ /api/me, /api/progress, /api/sync    (token HMAC) │

@@ -6,9 +6,9 @@
 
 | File | Vai trò |
 |---|---|
-| `Server/ProgressApi/Dockerfile` | API tiến độ + xác thực + chuyển tiếp nhận diện. Image `aspnet:8.0`, chạy user `app` (không phải root), cổng 8080, SQLite ở `/data` |
+| `Server/ProgressApi/Dockerfile` | API tiến độ + xác thực + chuyển tiếp nhận diện. Image `aspnet:8.0`, chạy user `app` (không phải root), cổng 8000, SQLite ở `/data` |
 | `Server/Recognizer/Dockerfile` | Dịch vụ nhận diện, chép `ML/model/` vào image, cổng 8081 |
-| `Server/docker-compose.yml` | Chạy cả hai; chỉ công khai cổng 8080; recognizer chỉ nằm trong mạng nội bộ |
+| `Server/docker-compose.yml` | Chạy cả hai; chỉ công khai cổng 8000; recognizer chỉ nằm trong mạng nội bộ |
 | `Server/.env.example` | Cấu hình mẫu. Sao chép thành `Server/.env` (đã bị `.gitignore`) |
 | `.dockerignore` (gốc repo) | Chỉ gửi `Server/` và `ML/model/` vào build, bỏ `bin/ obj/ localdata/ .env` |
 
@@ -25,19 +25,21 @@ Bí mật: `KI_TOKEN_SECRET` bắt buộc, lấy từ `.env`; compose báo lỗi
 ```powershell
 cd C:\KnowledgeIsland\Server
 copy .env.example .env
-notepad .env                      # đặt KI_TOKEN_SECRET = chuỗi ngẫu nhiên ≥ 32 ký tự
+notepad .env                      # KI_TOKEN_SECRET (≥ 32 ký tự ngẫu nhiên) + ADAFRUIT_IO_USERNAME, ADAFRUIT_IO_KEY
 docker compose up -d --build      # build 2 image và chạy nền
 docker compose ps                 # chờ cả hai "healthy"
-curl http://localhost:8080/health
+curl http://localhost:8000/health
 ```
+
+Swagger UI: http://localhost:8000/docs. Tạo group, 10 feeds và Dashboard Adafruit IO (một lần): `docker compose run --rm progress-api adafruit-setup`. Chi tiết Adafruit IO: `11-Adafruit-IO-va-Docker.md`.
 
 Xem log: `docker compose logs -f progress-api` · Dừng: `docker compose down` (giữ dữ liệu) · Xóa cả dữ liệu: `docker compose down -v`.
 
-Lưu ý: nếu tiến trình local ở `02` mục 3 còn chạy trên cổng 8080/8081 thì phải tắt trước.
+Lưu ý: nếu tiến trình local ở `02` mục 3 còn chạy trên cổng 8000/8081 thì phải tắt trước.
 
 ## 3. Kết nối từ Android
 
-Giống `02` mục 4: điện thoại cùng Wi‑Fi, game → Hồ sơ → Máy chủ `http://<IP-LAN>:8080`, mở firewall cổng 8080. Docker Desktop tự chuyển cổng 8080 của container ra máy Windows.
+Giống `02` mục 4: điện thoại cùng Wi‑Fi, game → Hồ sơ → Máy chủ `http://<IP-LAN>:8000`, mở firewall cổng 8000. Docker Desktop tự chuyển cổng 8000 của container ra máy Windows.
 
 ## 4. Chứng minh game gọi API trong container (việc bạn cần làm sau khi cài Docker)
 
@@ -54,7 +56,7 @@ Chụp màn hình bước 3–6 làm minh chứng.
 | | Docker local (đã chuẩn bị) | Triển khai cloud (chưa làm) |
 |---|---|---|
 | Ai truy cập được | Máy trong cùng mạng LAN | Bất kỳ đâu qua Internet |
-| Địa chỉ | `http://192.168.x.x:8080` | `https://ten-mien-cua-ban` |
+| Địa chỉ | `http://192.168.x.x:8000` | `https://ten-mien-cua-ban` |
 | HTTPS | Không (chỉ để demo) | **Bắt buộc** (token và mật khẩu đi qua mạng) |
 | Lưu dữ liệu | Volume trên máy bạn | Ổ đĩa/volume của nhà cung cấp, cần sao lưu |
 | Chi phí/tài khoản | Không | Cần tài khoản; nhiều nơi có gói miễn phí nhưng có thể yêu cầu thẻ |
