@@ -239,7 +239,7 @@ Cài đặt ▸ nút **"Lưu trữ và đồng bộ dữ liệu"** (có icon mâ
 | Dữ liệu còn sau `docker compose restart` (volume) | ✔ tài khoản tạo trước khi restart vẫn đăng nhập được | |
 | Bí mật không nằm trong image/log | ✔ không có `aio_` hay file `.env` trong `/app`, không có biến ADAFRUIT trong cấu hình image, log container không chứa key | `docker image inspect`, `docker compose logs` |
 | Docker + Adafruit IO thật | ✔ container báo `adafruit: connected`, 10 feeds sẵn sàng | `/health`, `/api/cloud/status` |
-| Android thật | **Chưa chạy** | |
+| Android thật (APK 1.1, `KnowledgeIsland-v4-cloud.apk`) → máy chủ Docker qua Wi‑Fi LAN `http://<IP>:8000` → Adafruit IO | ✔ Chủ dự án tự cài và thử trên điện thoại, báo thành công (09/12/2026) | APK đã kiểm tra: versionCode 2, quyền INTERNET, không chứa key/username Adafruit |
 | Thống kê AI khi vẽ trong Bảo tàng (Unity) | Chỉ kiểm tra code + API (bộ đếm `ai_match`/`ai_miss` qua máy chủ đã test) | |
 
 ## 12. Khắc phục lỗi thường gặp

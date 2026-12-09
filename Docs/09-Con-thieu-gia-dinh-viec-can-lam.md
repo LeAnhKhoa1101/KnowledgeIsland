@@ -5,7 +5,7 @@
 | # | Việc | Vì sao nhóm không tự làm | Hướng dẫn |
 |---|---|---|---|
 | 1 | ~~Cài Docker Desktop~~ – **đã xong** 09/12/2026 (Docker 29.10.1, cần bật Virtual Machine Platform) | – | `11` mục 8 |
-| 2 | ~~Chạy Docker Compose + test API~~ – **đã xong** (18/18, 24/24 vào container). Còn lại: chơi thử từ điện thoại vào máy chủ Docker | Cần điện thoại | `11` mục 9 |
+| 2 | ~~Chạy Docker Compose + test API~~ – **đã xong** (18/18, 24/24 vào container). Điện thoại Android → Docker: **đã thử thành công** (chủ dự án, APK 1.1) | – | `11` mục 9 |
 | 3 | **Kiểm tra giấy phép bộ Jungle GUI** ở trang bạn đã tải, ghi tác giả + điều khoản vào `06` | Zip không có file giấy phép | `06` mục 1 |
 | 4 | Cài APK lên điện thoại thật, thử cảm ứng/hiệu năng | Không có thiết bị | `02` mục 5, `07` mục 7 |
 | 5 | Mở firewall cổng 8000 (mạng Private) để điện thoại kết nối | Cần quyền Admin | `02` mục 4 |
