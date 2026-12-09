@@ -732,12 +732,16 @@ namespace KnowledgeIsland
             BossPart("Belly", light, Shapes.Rounded, new Vector2(-20, -32), new Vector2(130, 18));
             for (int i = 0; i < 5; i++) BossPart("Back Bump", new Color32(66, 136, 74, 255), Shapes.Circle, new Vector2(-78 + i * 26, 10), new Vector2(18, 16));
             BossPart("Lower Jaw", light, Shapes.Rounded, new Vector2(72, -26), new Vector2(86, 22));
-            // Upper jaw pivots at its back so the mouth can open.
-            crocJaw = BossPart("Upper Jaw", green, Shapes.Rounded, new Vector2(30, -4), new Vector2(98, 32));
+            // Upper jaw reaches as far forward as the lower jaw (x 22 to 118), so the snout is not set back into the head.
+            // It hinges at its back (pivot x 0), just behind the eye, so the mouth can open.
+            var upperCentre = new Vector2(70, -8);
+            var upperSize = new Vector2(96, 26);
+            crocJaw = BossPart("Upper Jaw", green, Shapes.Rounded, upperCentre, upperSize);
             crocJaw.pivot = new Vector2(0, .3f);
-            crocJaw.anchoredPosition = new Vector2(30 - 49, -4 - 16 + 9.6f);
-            for (int i = 0; i < 4; i++) BossPart("Tooth", new Color32(255, 255, 255, 255), Shapes.Triangle, new Vector2(-12 + i * 18, -18), new Vector2(10, 11), 180, crocJaw);
-            BossPart("Nostril", new Color32(40, 80, 50, 255), Shapes.Circle, new Vector2(40, 8), new Vector2(7, 6), 0, crocJaw);
+            crocJaw.anchoredPosition = upperCentre + Vector2.Scale(crocJaw.pivot - new Vector2(.5f, .5f), upperSize);
+            // Teeth and nostril are anchored to the centre of the jaw.
+            for (int i = 0; i < 4; i++) BossPart("Tooth", new Color32(255, 255, 255, 255), Shapes.Triangle, new Vector2(-24 + i * 18, -15), new Vector2(10, 11), 180, crocJaw);
+            BossPart("Nostril", new Color32(40, 80, 50, 255), Shapes.Circle, new Vector2(38, 6), new Vector2(7, 6), 0, crocJaw);
             BossPart("Eye Bump", green, Shapes.Circle, new Vector2(34, 20), new Vector2(38, 34));
             Eye(new Vector2(34, 24), 26);
             BossPart("Cheek", new Color32(236, 150, 140, 255), Shapes.Circle, new Vector2(54, -14), new Vector2(14, 8));
