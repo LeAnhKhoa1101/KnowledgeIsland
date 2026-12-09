@@ -8,7 +8,7 @@ Tài liệu cho bản cập nhật "Triển khai Cloud Adafruit IO và Docker" (
 |---|---|---|
 | Backend FastAPI (Python) | Backend **ASP.NET Core .NET 8** đang chạy tốt (đã có xác thực, đồng bộ, sổ giao dịch cửa hàng, test 18/18 và 24/24) | **Giữ ASP.NET**, thêm module Adafruit IO, Swagger UI, endpoint mới. Không viết lại để tránh hệ thống trùng lặp. Pydantic → kiểm tra dữ liệu bằng model C# + `Normalize()` (giới hạn sao 0–3, số đếm ≥ 0, giá đồ do máy chủ quyết định…) |
 | CNN nhận diện **chữ số viết tay**, ô viết đáp án, hộp xác nhận | Chưa có. CNN hiện có nhận diện **hình vẽ con vật** trong Bảo tàng (94,40 % trên tập test) | Giữ nguyên CNN hình vẽ. Không thêm chế độ viết tay. Thống kê AI lấy từ Bảo tàng |
-| Docker Desktop đã cài | Máy phát triển **chưa có Docker** | Dockerfile/Compose đã cập nhật nhưng **chưa build thử được**. Backend đã chạy thật bằng `dotnet` |
+| Docker Desktop đã cài | Ban đầu máy chưa có Docker; đã cài Docker Desktop 29.10.1 và bật Virtual Machine Platform | Đã build và chạy thật bằng Docker Compose (mục 11) |
 | AR | Không dùng AR | – |
 | Nút Cài đặt ở góc trên phải | Nút Cài đặt nằm ở hàng nút dưới màn hình chính | Giữ nguyên màn hình chính (prompt yêu cầu không làm hỏng Main Menu); mục mới nằm trong **Cài đặt** |
 
@@ -156,6 +156,8 @@ Lệnh `adafruit-setup` tạo các khối này qua API. Tên thuộc tính của
 
 Cần **Docker Desktop for Windows** (miễn phí cho cá nhân/học tập): https://www.docker.com/products/docker-desktop/ — cài, khởi động lại máy, mở Docker Desktop chờ "Engine running".
 
+Lưu ý khi cài (gặp thật trên máy phát triển): nếu Docker Desktop báo *unable to start* / log ghi *no virtualization available*, mở PowerShell **Run as administrator**: `dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart` rồi `wsl --update`, khởi động lại máy. Docker cài theo kiểu cho riêng tài khoản (`%LOCALAPPDATA%\Programs\DockerDesktop`): mở cửa sổ PowerShell mới sau khi cài để có lệnh `docker`.
+
 ```powershell
 cd C:\KnowledgeIsland\Server
 copy .env.example .env      # chỉ khi chưa có .env (bản đã tạo sẵn thì bỏ qua)
@@ -229,9 +231,14 @@ Cài đặt ▸ nút **"Lưu trữ và đồng bộ dữ liệu"** (có icon mâ
 | Unity: tắt tự động đồng bộ → "Có dữ liệu chưa đồng bộ"; bật lại → gửi | ✔ | |
 | Unity: tắt backend giữa chừng → "Đang chơi offline", vẫn chơi màn 2, 3 thay đổi chờ; bật lại + đăng nhập → gửi đúng một lần (vàng 350, đúng 18) | ✔ | |
 | Unity: Khôi phục tiến trình (bảng so sánh, Dùng bản máy chủ) | ✔ | |
-| **Adafruit IO thật** (Key của bạn) | **Chưa chạy** – cần bạn điền `Server/.env` | `Tests/Check-AdafruitLive.ps1` |
-| Tạo Dashboard qua API trên tài khoản thật | **Chưa chạy** (chỉ thử với giả lập) | `adafruit-setup` |
-| Docker build/run | **Chưa chạy** – máy chưa có Docker | |
+| **Adafruit IO thật** (tài khoản của chủ dự án) | ✔ Xác thực Key, nhận đủ 10 feeds do chủ dự án tạo, không tạo trùng; key không có trong log. Gửi số liệu khi chơi: chủ dự án đã thử trong game và xác nhận Dashboard cập nhật | `/api/cloud/status`, Dashboard |
+| Group, feeds, Dashboard trên tài khoản thật | Chủ dự án tự tạo trên io.adafruit.com (lệnh `adafruit-setup` chỉ thử với giả lập) | |
+| Docker build + `docker compose up -d --build` | ✔ 2 image (progress-api 365 MB, recognizer 323 MB), cả hai `healthy`; chỉ cổng 8000 mở ra ngoài, recognizer 8081 chỉ trong mạng nội bộ; chạy user `app`; restart `unless-stopped` | Docker Desktop 29.10.1 (WSL 2), 09/12/2026 |
+| API trong container | ✔ `Check-ProgressApi` 18/18, `Check-EconomyApi` 24/24 (tạm tắt gửi Adafruit khi test để không đưa dữ liệu giả lên Dashboard) | |
+| Nhận diện hình vẽ qua 2 container | ✔ 28/30 hình test đúng; 5 request vượt 30/phút bị chặn 429 đúng thiết kế | `ML/Trainer smoketest` |
+| Dữ liệu còn sau `docker compose restart` (volume) | ✔ tài khoản tạo trước khi restart vẫn đăng nhập được | |
+| Bí mật không nằm trong image/log | ✔ không có `aio_` hay file `.env` trong `/app`, không có biến ADAFRUIT trong cấu hình image, log container không chứa key | `docker image inspect`, `docker compose logs` |
+| Docker + Adafruit IO thật | ✔ container báo `adafruit: connected`, 10 feeds sẵn sàng | `/health`, `/api/cloud/status` |
 | Android thật | **Chưa chạy** | |
 | Thống kê AI khi vẽ trong Bảo tàng (Unity) | Chỉ kiểm tra code + API (bộ đếm `ai_match`/`ai_miss` qua máy chủ đã test) | |
 

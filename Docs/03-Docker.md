@@ -1,6 +1,6 @@
 # 03 – Docker: build, chạy, dừng, kết nối Android
 
-> **Trạng thái thật:** máy phát triển chưa có Docker Desktop/WSL (cài cần quyền Admin và khởi động lại), nên các image **chưa được build và chưa chạy thử**. Các dịch vụ bên trong đã được build và chạy thử dưới dạng tiến trình .NET bình thường (xem `07`). Sau khi bạn cài Docker, làm theo mục 2 và 6 để tự kiểm chứng.
+> **Trạng thái thật (cập nhật 09/12/2026):** đã cài Docker Desktop 29.10.1, build và chạy cả hai image bằng `docker compose up -d --build`: hai container `healthy`, API test 18/18 và 24/24 vào container, kết nối Adafruit IO thật. Chi tiết: `11-Adafruit-IO-va-Docker.md` mục 8 và 11.
 
 ## 1. Thành phần
 
