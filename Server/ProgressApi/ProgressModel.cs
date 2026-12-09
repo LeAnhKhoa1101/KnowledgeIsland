@@ -15,6 +15,9 @@ public sealed class ProgressState
     public long correct { get; set; }
     public long wrong { get; set; }
     public long drawings { get; set; }
+    // Museum drawings the machine accepted: guessed the creature the child chose to draw (match) or another one (miss).
+    public long aiMatch { get; set; }
+    public long aiMiss { get; set; }
     public List<string> creatures { get; set; } = new List<string>();
     public List<string> badges { get; set; } = new List<string>();
     public int unlockedStages { get; set; } = 1;
@@ -37,6 +40,7 @@ public sealed class ProgressState
         creatures = (creatures ?? new List<string>()).Where(c => CreatureIds.Contains(c)).Distinct().OrderBy(c => Array.IndexOf(CreatureIds, c)).ToList();
         badges = (badges ?? new List<string>()).Where(b => b != null && BadgePattern.IsMatch(b)).Distinct().OrderBy(b => b, StringComparer.Ordinal).Take(64).ToList();
         correct = Math.Max(0, correct); wrong = Math.Max(0, wrong); drawings = Math.Max(0, drawings);
+        aiMatch = Math.Max(0, aiMatch); aiMiss = Math.Max(0, aiMiss);
         // Same rule as ProgressRules.IsUnlocked in the game: stage n opens once stage n-1 has a star.
         int open = 1;
         for (int i = 1; i < Stages; i++) if (stars[i] > 0 || stars[i - 1] > 0) open = i + 1;
@@ -83,6 +87,8 @@ public sealed class ProgressState
             case "correct": correct += delta; return true;
             case "wrong": wrong += delta; return true;
             case "drawings": drawings += delta; return true;
+            case "ai_match": aiMatch += delta; return true;
+            case "ai_miss": aiMiss += delta; return true;
             default: return false;
         }
     }
@@ -118,6 +124,7 @@ public sealed class SyncResponse
     public int duplicates { get; set; }
     public List<string> rejected { get; set; } = new List<string>();   // ops refused (e.g. not enough gold on the server)
     public string serverTime { get; set; }
+    public string updatedAt { get; set; }   // GET /api/progress: when the server copy last changed
 }
 
 public sealed class AuthRequest
@@ -140,4 +147,12 @@ public sealed class ErrorResponse
     public string error { get; set; }
     public string message { get; set; }
     public ErrorResponse(string error, string message) { this.error = error; this.message = message; }
+}
+
+public sealed class AiStats
+{
+    public long requests { get; set; }      // drawings sent to the recognizer (all players)
+    public long recognized { get; set; }    // the model ran (not empty / too small)
+    public long accepted { get; set; }      // confidence above the threshold
+    public double averageMs { get; set; }   // average processing time seen by the backend
 }

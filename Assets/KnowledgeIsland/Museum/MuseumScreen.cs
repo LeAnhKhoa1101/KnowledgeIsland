@@ -493,6 +493,9 @@ namespace KnowledgeIsland
                     return;
             }
             SaveData.AddCounter("drawings");
+            // AI statistics for the dashboard: an accepted guess either matches the creature the child chose to draw or not.
+            // (Not the model's test-set accuracy; unsure guesses below the threshold are not counted.)
+            if (r.accepted) SaveData.AddCounter(r.creature == target ? "ai_match" : "ai_miss");
             string guesses = "";
             if (r.top != null)
                 foreach (var g in r.top) guesses += "\n• " + g.labelVi + ": " + Mathf.RoundToInt(g.p * 100) + "%";

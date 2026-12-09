@@ -40,6 +40,10 @@ Máy chủ (backend)
   - Mật khẩu băm có muối; không thu email hay thông tin cá nhân
   - Dịch vụ nhận diện hình vẽ (Server/Recognizer, .NET 8)
   - Docker + docker-compose (Server/docker-compose.yml) để chạy cả hai dịch vụ
+  - Adafruit IO Cloud (gói miễn phí): máy chủ gửi số liệu tóm tắt qua HTTPS REST API lên 10 feeds
+    trong group knowledge-island và Dashboard "KnowledgeIsland – Game Monitoring"; hàng đợi gộp dữ liệu,
+    giới hạn 25 điểm/phút, timeout, thử lại có backoff. Khóa Adafruit IO chỉ nằm trong Server/.env.
+  - Swagger UI (Swashbuckle) tại http://localhost:8000/docs
 
 Học máy (nhận diện hình vẽ)
   - Mạng nơ-ron tích chập (CNN) tự viết bằng C# thuần (Server/Shared/SimpleCnn.cs),
@@ -106,6 +110,9 @@ Kiểm thử và công cụ
   - Bảng vẽ: bé vẽ con vật, máy chủ nhận diện bằng CNN và phản hồi
 
 2.7 Tài khoản và đồng bộ cloud
+  - Cài đặt ▸ "Lưu trữ và đồng bộ dữ liệu": trạng thái máy chủ, Adafruit IO, đồng bộ, lần đồng bộ cuối;
+    bật/tắt tự động đồng bộ; Đồng bộ ngay; Khôi phục tiến trình (so sánh hai bản lưu); Kiểm tra kết nối
+  - Số liệu XP, cấp, vàng, màn, sao, câu đúng/sai, tỷ lệ AI đoán trúng hiển thị trên Adafruit IO Dashboard
   - Đăng ký/đăng nhập (tên đăng nhập + mật khẩu, không cần email)
   - Đồng bộ tiến độ, vàng, vật phẩm, trang phục giữa các máy
   - Chơi offline được: thay đổi được lưu và gửi lại khi có mạng (thử lại với
@@ -138,11 +145,11 @@ Game trong Unity
   2. Mở Assets/Scenes/ForestBridge.unity và bấm Play.
 
 Máy chủ (cần cho đồng bộ và nhận diện)
-  Docker:   cd Server ; copy .env.example thành .env, điền KI_TOKEN_SECRET ;
+  Docker:   cd Server ; copy .env.example thành .env, điền KI_TOKEN_SECRET và ADAFRUIT_IO_* ;
             docker compose up -d --build
-  Không Docker: cd Server/ProgressApi ; dotnet run -c Release
-            (đặt biến môi trường KI_TOKEN_SECRET trước)
-  Trong game: Hồ sơ ▸ nhập địa chỉ máy chủ (ví dụ http://<IP-máy-tính>:8080).
+  Không Docker: powershell -ExecutionPolicy Bypass -File Server\run-local.ps1  (đọc Server/.env)
+  Adafruit IO: xem Docs/11-Adafruit-IO-va-Docker.md (tạo Key, lệnh adafruit-setup tạo feeds + dashboard)
+  Trong game: Hồ sơ ▸ nhập địa chỉ máy chủ (ví dụ http://<IP-máy-tính>:8000).
 
 Build Android
   File ▸ Build Profiles ▸ Android ▸ Build. File APK không được đưa lên git

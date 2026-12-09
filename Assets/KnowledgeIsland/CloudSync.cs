@@ -18,9 +18,9 @@ namespace KnowledgeIsland
         private const string Prefix = "KnowledgeIsland.Cloud.";
         private const int TimeoutSeconds = 8;
 #if UNITY_EDITOR
-        public const string DefaultServer = "http://localhost:8080";
+        public const string DefaultServer = "http://localhost:8000";
 #else
-        public const string DefaultServer = "http://192.168.1.9:8080";
+        public const string DefaultServer = "http://192.168.1.9:8000";
 #endif
 
         private static CloudSync instance;
@@ -61,11 +61,35 @@ namespace KnowledgeIsland
         public string DisplayName => PlayerPrefs.GetString(Prefix + "Name", "");
         public bool SignedIn => !string.IsNullOrEmpty(Token);
 
+        // Settings > "Lưu trữ và đồng bộ dữ liệu": off = changes stay on this device until "Đồng bộ ngay".
+        public bool AutoSync
+        {
+            get => PlayerPrefs.GetInt(Prefix + "AutoSync", 1) == 1;
+            set
+            {
+                PlayerPrefs.SetInt(Prefix + "AutoSync", value ? 1 : 0);
+                PlayerPrefs.Save();
+                if (value && SignedIn && SendableOps() > 0) SyncNow();
+                else if (SignedIn && Status != State.Syncing) SetStatus(State.Idle, PendingText(value ? "Tự động đồng bộ đã bật" : "Tự động đồng bộ đã tắt"));
+            }
+        }
+
+        // The backend moved from port 8080 to 8000 (Docker/Adafruit IO update): carry saved addresses over once.
+        private void MigrateServerPort()
+        {
+            if (PlayerPrefs.GetInt(Prefix + "Port8000", 0) == 1) return;
+            string saved = PlayerPrefs.GetString(Prefix + "Server", "");
+            if (saved.EndsWith(":8080")) PlayerPrefs.SetString(Prefix + "Server", saved.Substring(0, saved.Length - 5) + ":8000");
+            PlayerPrefs.SetInt(Prefix + "Port8000", 1);
+            PlayerPrefs.Save();
+        }
+
         private void Awake()
         {
             if (instance != null && instance != this) { Destroy(gameObject); return; }
             instance = this;
             DontDestroyOnLoad(gameObject);
+            MigrateServerPort();
             SaveData.Changed += OnLocalChange;
             lastReachability = Application.internetReachability;
             SetStatus(SignedIn ? State.Idle : State.SignedOut, SignedIn ? PendingText("Đang chờ đồng bộ") : "Chưa đăng nhập — tiến độ lưu trên máy này");
@@ -73,7 +97,7 @@ namespace KnowledgeIsland
 
         private void Start()
         {
-            if (SignedIn) SyncNow();
+            if (SignedIn && AutoSync) SyncNow();
         }
 
         private void OnDestroy()
@@ -84,15 +108,15 @@ namespace KnowledgeIsland
 
         private void OnApplicationPause(bool paused)
         {
-            if (!paused && SignedIn) SyncNow();
+            if (!paused && SignedIn && AutoSync) SyncNow();
         }
 
         private void OnLocalChange()
         {
             if (!SignedIn) return;
             dirty = true;
-            if (debounce < 0) debounce = 2f;   // batch the many small changes of one round
-            if (Status != State.Syncing && Status != State.Offline) SetStatus(State.Idle, PendingText("Có thay đổi mới"));
+            if (AutoSync && debounce < 0) debounce = 2f;   // batch the many small changes of one round
+            if (Status != State.Syncing && Status != State.Offline) SetStatus(State.Idle, PendingText(AutoSync ? "Có thay đổi mới" : "Có dữ liệu chưa đồng bộ"));
         }
 
         private void Update()
@@ -103,7 +127,7 @@ namespace KnowledgeIsland
             {
                 bool back = lastReachability == NetworkReachability.NotReachable && reach != NetworkReachability.NotReachable;
                 lastReachability = reach;
-                if (back) { retryDelay = 5; SyncNow(); }
+                if (back && AutoSync) { retryDelay = 5; SyncNow(); }
             }
             if (debounce >= 0)
             {
@@ -240,7 +264,7 @@ namespace KnowledgeIsland
                 else
                 {
                     // Ops stay queued with the same ids: a retry can never count them twice.
-                    retryAt = Time.unscaledTime + retryDelay;
+                    if (AutoSync) retryAt = Time.unscaledTime + retryDelay;
                     retryDelay = Mathf.Min(60, retryDelay * 2);
                     bool offline = request.result == UnityWebRequest.Result.ConnectionError || request.responseCode == 0;
                     SetStatus(offline ? State.Offline : State.Error,
@@ -262,6 +286,100 @@ namespace KnowledgeIsland
         {
             int n = SaveData.PendingCount;
             return n > 0 ? " (" + n + " thay đổi chờ gửi)" : "";
+        }
+
+        // ------------------------------------------------------------ cloud (Adafruit IO through the backend)
+
+        public sealed class ConnectionReport
+        {
+            public bool backendOk;
+            public string backendError;
+            public AdafruitStatus adafruit;   // null if the backend is older or unreachable
+        }
+
+        // "Kiểm tra kết nối": GET /health, then GET /api/cloud/status. Never needs a login.
+        public void CheckConnection(Action<ConnectionReport> done) => StartCoroutine(CheckRoutine(done));
+
+        private IEnumerator CheckRoutine(Action<ConnectionReport> done)
+        {
+            var report = new ConnectionReport();
+            using (var health = Get("/health", false))
+            {
+                yield return health.SendWebRequest();
+                report.backendOk = health.result == UnityWebRequest.Result.Success;
+                if (!report.backendOk) report.backendError = Describe(health);
+            }
+            if (report.backendOk)
+                using (var status = Get("/api/cloud/status", false))
+                {
+                    yield return status.SendWebRequest();
+                    if (status.result == UnityWebRequest.Result.Success)
+                        try { report.adafruit = JsonUtility.FromJson<CloudStatusResponse>(status.downloadHandler.text)?.adafruit; } catch { }
+                }
+            LastCheck = report;
+            done?.Invoke(report);
+        }
+
+        public ConnectionReport LastCheck { get; private set; }
+
+        // "Đồng bộ ngay": game sync first (SQLite on the backend), then ask the backend to push to Adafruit IO now.
+        public void SyncNowWithCloud(Action<bool, string> done) => StartCoroutine(SyncWithCloudRoutine(done));
+
+        private IEnumerator SyncWithCloudRoutine(Action<bool, string> done)
+        {
+            if (!SignedIn) { done?.Invoke(false, "Hãy đăng nhập hồ sơ trước (Hồ sơ & tài khoản)."); yield break; }
+            while (syncing) yield return null;
+            SyncNow();
+            yield return null;
+            while (syncing) yield return null;
+            if (Status != State.Synced) { done?.Invoke(false, StatusText); yield break; }
+            using (var push = Post("/api/cloud/sync", "{}", true))
+            {
+                yield return push.SendWebRequest();
+                if (push.result != UnityWebRequest.Result.Success) { done?.Invoke(true, "Đã lưu lên máy chủ game. Cloud: " + Describe(push)); yield break; }
+                CloudPushResponse r = null;
+                try { r = JsonUtility.FromJson<CloudPushResponse>(push.downloadHandler.text); } catch { }
+                done?.Invoke(true, r != null && !string.IsNullOrEmpty(r.message) ? r.message : "Đã đồng bộ.");
+            }
+        }
+
+        // "Khôi phục tiến trình", step 1: send what is waiting, then read the server copy (for the comparison dialog).
+        public void FetchServerProgress(Action<SyncResponse, string> done) => StartCoroutine(FetchRoutine(done));
+
+        private IEnumerator FetchRoutine(Action<SyncResponse, string> done)
+        {
+            if (!SignedIn) { done(null, "Hãy đăng nhập hồ sơ trước để khôi phục tiến trình."); yield break; }
+            while (syncing) yield return null;
+            if (SendableOps() > 0)
+            {
+                SyncNow();
+                yield return null;
+                while (syncing) yield return null;
+                if (SendableOps() > 0) { done(null, "Còn " + SaveData.PendingCount + " thay đổi chưa gửi được (" + StatusText + "). Kết nối mạng rồi thử lại để không mất tiến trình."); yield break; }
+            }
+            using (var request = Get("/api/progress", true))
+            {
+                yield return request.SendWebRequest();
+                if (request.result != UnityWebRequest.Result.Success) { done(null, Describe(request)); yield break; }
+                SyncResponse r = null;
+                try { r = JsonUtility.FromJson<SyncResponse>(request.downloadHandler.text); } catch { }
+                done(r, r == null || r.state == null ? "Phản hồi không hợp lệ từ máy chủ." : null);
+            }
+        }
+
+        // Step 2 (the player chose the server copy): this device takes exactly the server progress.
+        // Only offered when nothing is waiting to be sent, so no local change can be lost.
+        public void RestoreFromServer(ProgressSnapshot state)
+        {
+            if (state == null || SaveData.PendingCount > 0) return;
+            bool introSeen = SaveData.ShopIntroSeen;
+            SaveData.Changed -= OnLocalChange;
+            SaveData.ResetLocalProgress();
+            SaveData.ApplyServer(state);
+            SaveData.ShopIntroSeen = introSeen;
+            SaveData.Changed += OnLocalChange;
+            LastSync = DateTime.Now;
+            SetStatus(State.Synced, "Đã khôi phục tiến trình từ máy chủ lúc " + LastSync.ToString("HH:mm"));
         }
 
         // ------------------------------------------------------------ recognition (museum)
@@ -294,6 +412,14 @@ namespace KnowledgeIsland
                 timeout = TimeoutSeconds,
             };
             request.SetRequestHeader("Content-Type", "application/json; charset=utf-8");
+            if (auth) request.SetRequestHeader("Authorization", "Bearer " + Token);
+            return request;
+        }
+
+        private UnityWebRequest Get(string path, bool auth)
+        {
+            var request = UnityWebRequest.Get(ServerUrl + path);
+            request.timeout = TimeoutSeconds;
             if (auth) request.SetRequestHeader("Authorization", "Bearer " + Token);
             return request;
         }

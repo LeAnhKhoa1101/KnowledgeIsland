@@ -40,7 +40,7 @@ Kết quả lần chạy cuối lưu ở `Tests/last-run.txt`.
 | Bảo tàng đủ 5 sinh vật | 5 mô hình 3D có ánh sáng, bóng, hoạt ảnh riêng | `v2_m_croc.png`, `v2_m_spider.png`, `v2_m_chimp.png`, `v2_m_ant.png`, `v2_m_vulture.png` |
 | Câu đố bảo tàng | Sai → đỏ, "Chưa đúng…"; đúng → xanh, giải thích, huy hiệu `quiz_crocodile` | `v2_m_quiz.png` |
 | Bảng vẽ: hình quá nhỏ | "Hình hơi nhỏ, em vẽ to hơn…" (không gửi) | Log |
-| Bảng vẽ: hình nhện → gửi | Game → API 8080 → recognizer: "Máy đoán đúng: Nhện!" 100 %, huy hiệu `artist_spider` | `v2_draw_result.png` |
+| Bảng vẽ: hình nhện → gửi | Game → API (lúc đó cổng 8080, nay 8000) → recognizer: "Máy đoán đúng: Nhện!" 100 %, huy hiệu `artist_spider` | `v2_draw_result.png` |
 | Đồng bộ: đăng ký từ game | "Đã đồng bộ lúc 12:30 • Bé thử nghiệm", hàng đợi = 0 | Log mục 4 |
 | Mất mạng (đổi sang máy chủ không tồn tại) | "Mất kết nối — đã lưu trên máy (1 thay đổi chờ gửi)" → đổi lại → "Đã đồng bộ" | Log mục 4 |
 | Cài lại (xóa toàn bộ dữ liệu game, device id mới) → đăng nhập | Khôi phục sao, điểm, đúng/sai, sinh vật, huy hiệu | Log mục 4 |

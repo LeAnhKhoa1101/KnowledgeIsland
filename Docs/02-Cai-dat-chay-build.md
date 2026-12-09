@@ -31,27 +31,27 @@ dotnet bin\Release\net8.0\Recognizer.dll
 ```
 
 ```powershell
-# Cửa sổ 2 – API tiến độ, cổng 8080
+# Cửa sổ 2 – API tiến độ, cổng 8000
 cd C:\KnowledgeIsland\Server\ProgressApi
 dotnet build -c Release
 $env:KI_TOKEN_SECRET  = "<chuỗi ngẫu nhiên ≥ 32 ký tự, KHÔNG đưa vào git>"
 $env:KI_DATA_DIR      = "C:\KnowledgeIsland\Server\localdata\progress"
 $env:KI_RECOGNIZER_URL = "http://localhost:8081"
-$env:ASPNETCORE_URLS  = "http://0.0.0.0:8080"
+$env:ASPNETCORE_URLS  = "http://0.0.0.0:8000"
 dotnet bin\Release\net8.0\ProgressApi.dll
 ```
 
 Tạo chuỗi bí mật: `-join ((48..57)+(65..90)+(97..122) | Get-Random -Count 48 | % {[char]$_})`.
 
-Kiểm tra: mở `http://localhost:8080/health` và `http://localhost:8081/health`, hoặc chạy
+Kiểm tra: mở `http://localhost:8000/health` và `http://localhost:8081/health`, hoặc chạy
 `powershell -ExecutionPolicy Bypass -File C:\KnowledgeIsland\Tests\Check-ProgressApi.ps1`.
 
 ## 4. Kết nối game với máy chủ
 
-- Trong Editor: địa chỉ mặc định `http://localhost:8080`.
-- Trên điện thoại Android: điện thoại và máy tính phải **cùng mạng Wi‑Fi**. Trong game mở **Hồ sơ → Máy chủ**, nhập `http://<IP-LAN-của-máy-tính>:8080` (xem IP bằng `ipconfig`, mục IPv4). Mặc định của bản build là `http://192.168.1.9:8080` – sửa trong `CloudSync.cs` (`DefaultServer`) nếu muốn.
-- Mở cổng 8080 trên Windows Firewall (chạy PowerShell quyền Admin):
-  `New-NetFirewallRule -DisplayName "KnowledgeIsland 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private`
+- Trong Editor: địa chỉ mặc định `http://localhost:8000`.
+- Trên điện thoại Android: điện thoại và máy tính phải **cùng mạng Wi‑Fi**. Trong game mở **Hồ sơ → Máy chủ**, nhập `http://<IP-LAN-của-máy-tính>:8000` (xem IP bằng `ipconfig`, mục IPv4). Mặc định của bản build là `http://192.168.1.9:8000` – sửa trong `CloudSync.cs` (`DefaultServer`) nếu muốn.
+- Mở cổng 8000 trên Windows Firewall (chạy PowerShell quyền Admin):
+  `New-NetFirewallRule -DisplayName "KnowledgeIsland 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private`
 - HTTP thường chỉ dùng cho mạng nội bộ khi demo. Khi triển khai thật phải dùng HTTPS (xem `03`, mục 5).
 
 ## 5. Build Android

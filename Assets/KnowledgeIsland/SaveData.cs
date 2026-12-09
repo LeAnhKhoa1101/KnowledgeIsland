@@ -61,14 +61,22 @@ namespace KnowledgeIsland
         public static long Correct => ReadLong("Correct");
         public static long Wrong => ReadLong("Wrong");
         public static long Drawings => ReadLong("Drawings");
+        public static long AiMatch => ReadLong("AiMatch");
+        public static long AiMiss => ReadLong("AiMiss");
 
         private static long ReadLong(string key) => long.TryParse(PlayerPrefs.GetString(P + key, "0"), out var v) ? v : 0;
         private static void WriteLong(string key, long v) => PlayerPrefs.SetString(P + key, v.ToString());
 
+        private static string CounterField(string key) => key switch
+        {
+            "correct" => "Correct", "wrong" => "Wrong", "drawings" => "Drawings", "ai_match" => "AiMatch", "ai_miss" => "AiMiss", _ => null,
+        };
+
         public static void AddCounter(string key, int delta = 1)
         {
             if (delta <= 0) return;
-            string field = key == "correct" ? "Correct" : key == "wrong" ? "Wrong" : "Drawings";
+            string field = CounterField(key);
+            if (field == null) return;
             WriteLong(field, ReadLong(field) + delta);
             var pending = LoadPending();
             // Merge into an op that has not been sent yet; ops already in flight keep their id and size.
@@ -164,7 +172,7 @@ namespace KnowledgeIsland
         {
             var s = new ProgressSnapshot();
             for (int i = 0; i < Stages; i++) { s.stars[i] = Stars(i); s.bestScore[i] = BestScore(i); s.checkpoints[i] = Checkpoint(i); }
-            s.correct = Correct; s.wrong = Wrong; s.drawings = Drawings;
+            s.correct = Correct; s.wrong = Wrong; s.drawings = Drawings; s.aiMatch = AiMatch; s.aiMiss = AiMiss;
             s.creatures = Creatures();
             for (int i = 0; i < CreatureIds.Length; i++) if (IsCreatureUnlocked(i) && !s.creatures.Contains(CreatureIds[i])) s.creatures.Add(CreatureIds[i]);
             s.badges = Badges();
@@ -183,14 +191,23 @@ namespace KnowledgeIsland
                 if (s.bestScore != null && i < s.bestScore.Length && s.bestScore[i] > BestScore(i)) PlayerPrefs.SetInt(P + "BestScore" + i, s.bestScore[i]);
                 if (s.checkpoints != null && i < s.checkpoints.Length && s.checkpoints[i] > Checkpoint(i)) PlayerPrefs.SetInt(P + "Checkpoint" + i, s.checkpoints[i]);
             }
-            long pc = 0, pw = 0, pd = 0;
+            long pc = 0, pw = 0, pd = 0, pm = 0, px = 0;
             foreach (var op in LoadPending().ops)
             {
-                if (op.key == "correct") pc += op.delta; else if (op.key == "wrong") pw += op.delta; else if (op.key == "drawings") pd += op.delta;
+                switch (op.key)
+                {
+                    case "correct": pc += op.delta; break;
+                    case "wrong": pw += op.delta; break;
+                    case "drawings": pd += op.delta; break;
+                    case "ai_match": pm += op.delta; break;
+                    case "ai_miss": px += op.delta; break;
+                }
             }
             WriteLong("Correct", s.correct + pc);
             WriteLong("Wrong", s.wrong + pw);
             WriteLong("Drawings", s.drawings + pd);
+            WriteLong("AiMatch", s.aiMatch + pm);
+            WriteLong("AiMiss", s.aiMiss + px);
             if (s.creatures != null) foreach (var c in s.creatures) if (Array.IndexOf(CreatureIds, c) >= 0) AddToListSilently("Creatures", c);
             if (s.badges != null) foreach (var b in s.badges) AddToListSilently("Badges", b);
             ApplyServerEconomy(s);
@@ -215,7 +232,7 @@ namespace KnowledgeIsland
                 PlayerPrefs.DeleteKey(P + "BestScore" + i);
                 PlayerPrefs.DeleteKey(P + "Checkpoint" + i);
             }
-            foreach (var key in new[] { "Correct", "Wrong", "Drawings", "Creatures", "Badges", "PendingOps" }) PlayerPrefs.DeleteKey(P + key);
+            foreach (var key in new[] { "Correct", "Wrong", "Drawings", "AiMatch", "AiMiss", "Creatures", "Badges", "PendingOps" }) PlayerPrefs.DeleteKey(P + key);
             ResetEconomy();
             InFlight.Clear();
             PlayerPrefs.Save();

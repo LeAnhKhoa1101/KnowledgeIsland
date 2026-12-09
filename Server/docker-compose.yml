@@ -1,8 +1,11 @@
-# Knowledge Island backend: progress API (public, port 8080) + sketch recognizer (internal only).
+# Knowledge Island backend: API (port 8000, Swagger at /docs) + sketch recognizer (internal only).
+# The API mirrors summary values to Adafruit IO over HTTPS (keys only in Server/.env, never in the game).
 #   cd Server
-#   copy .env.example .env     (then put a long random KI_TOKEN_SECRET in .env)
+#   copy .env.example .env     (fill KI_TOKEN_SECRET, ADAFRUIT_IO_USERNAME, ADAFRUIT_IO_KEY)
 #   docker compose up -d --build
 #   docker compose ps          (both services should become "healthy")
+#   docker compose logs -f progress-api
+#   docker compose run --rm progress-api adafruit-setup   (once: creates group, 10 feeds, dashboard)
 #   docker compose down        (data stays in the progress-data volume)
 name: knowledge-island
 services:
@@ -10,15 +13,28 @@ services:
     build:
       context: ..
       dockerfile: Server/ProgressApi/Dockerfile
-    image: knowledge-island/progress-api:1.0
+    image: knowledge-island/progress-api:1.1
     ports:
-      - "8080:8080"
+      - "8000:8000"
     environment:
       KI_TOKEN_SECRET: ${KI_TOKEN_SECRET:?Set KI_TOKEN_SECRET in Server/.env (see .env.example)}
       KI_RECOGNIZER_URL: http://recognizer:8081
       ASPNETCORE_ENVIRONMENT: Production
+      ADAFRUIT_IO_USERNAME: ${ADAFRUIT_IO_USERNAME:-}
+      ADAFRUIT_IO_KEY: ${ADAFRUIT_IO_KEY:-}
+      ADAFRUIT_IO_GROUP: ${ADAFRUIT_IO_GROUP:-knowledge-island}
+      ADAFRUIT_IO_ENABLED: ${ADAFRUIT_IO_ENABLED:-true}
+      ADAFRUIT_IO_PLAYER: ${ADAFRUIT_IO_PLAYER:-}
+      ADAFRUIT_IO_MIN_INTERVAL_SECONDS: ${ADAFRUIT_IO_MIN_INTERVAL_SECONDS:-30}
+      ADAFRUIT_IO_DATA_PER_MINUTE: ${ADAFRUIT_IO_DATA_PER_MINUTE:-25}
     volumes:
       - progress-data:/data
+    healthcheck:
+      test: ["CMD", "dotnet", "ProgressApi.dll", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     depends_on:
       recognizer:
         condition: service_healthy
@@ -28,7 +44,7 @@ services:
     build:
       context: ..
       dockerfile: Server/Recognizer/Dockerfile
-    image: knowledge-island/recognizer:1.0
+    image: knowledge-island/recognizer:1.1
     # Not published to the host: only progress-api talks to it, over the compose network.
     expose:
       - "8081"
