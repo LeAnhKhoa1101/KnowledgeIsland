@@ -42,7 +42,7 @@ while ($listener.IsListening) {
         if ($path -eq "/mock/stop") { Reply $ctx 200 @{ ok = $true }; break }
 
         if ($req.Headers["X-AIO-Key"] -ne $Key) { $state.badKeyCalls++; Reply $ctx 401 @{ error = "not authorized" }; continue }
-        if ($path -eq "/api/v2/user") { Reply $ctx 200 @{ id = 1; username = $User; name = "Mock" }; continue }
+        if ($path -eq "/api/v2/user") { Reply $ctx 200 @{ user = @{ id = 1; username = $User; name = "Mock" }; profile = @{}; throttle = @{} }; continue }
 
         $prefix = "/api/v2/$User"
         if (-not $path.StartsWith($prefix)) { Reply $ctx 404 @{ error = "not found" }; continue }

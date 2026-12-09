@@ -193,7 +193,9 @@ public sealed class AdafruitClient
         // The key must belong to the configured username.
         try
         {
-            string name = JsonNode.Parse(body)?["username"]?.GetValue<string>() ?? "";
+            var root = JsonNode.Parse(body);
+            // The real API nests the account under "user" ({ user: { username }, profile, sidebar, throttle, ... }).
+            string name = (root?["user"]?["username"] ?? root?["username"])?.GetValue<string>() ?? "";
             return string.Equals(name, options.Username, StringComparison.OrdinalIgnoreCase) ? CloudCallResult.Ok : CloudCallResult.AuthFailed;
         }
         catch { return CloudCallResult.Ok; }
