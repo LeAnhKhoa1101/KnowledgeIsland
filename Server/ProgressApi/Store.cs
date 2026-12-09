@@ -39,7 +39,14 @@ public sealed class Store
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 op_id TEXT NOT NULL,
                 applied_at TEXT NOT NULL,
-                PRIMARY KEY (user_id, op_id));");
+                PRIMARY KEY (user_id, op_id));
+            CREATE TABLE IF NOT EXISTS ai_stats (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                requests INTEGER NOT NULL DEFAULT 0,
+                recognized INTEGER NOT NULL DEFAULT 0,
+                accepted INTEGER NOT NULL DEFAULT 0,
+                total_ms INTEGER NOT NULL DEFAULT 0);
+            INSERT OR IGNORE INTO ai_stats(id) VALUES (1);");
     }
 
     private SqliteConnection Open()
@@ -199,6 +206,40 @@ public sealed class Store
         response.revision = revision;
         response.serverTime = DateTime.UtcNow.ToString("o");
         return response;
+    }
+
+    public string UpdatedAt(long userId)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT updated_at FROM progress WHERE user_id = $id";
+        cmd.Parameters.AddWithValue("$id", userId);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    // ------------------------------------------------------------ AI statistics (no drawing is ever stored)
+
+    // recognized = the model ran (not empty / too small); accepted = confidence above the threshold.
+    public void RecordRecognition(long milliseconds, bool recognized, bool accepted)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE ai_stats SET requests = requests + 1, recognized = recognized + $r, accepted = accepted + $a, total_ms = total_ms + $m WHERE id = 1";
+        cmd.Parameters.AddWithValue("$r", recognized ? 1 : 0);
+        cmd.Parameters.AddWithValue("$a", accepted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$m", Math.Max(0, milliseconds));
+        cmd.ExecuteNonQuery();
+    }
+
+    public AiStats LoadAiStats()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT requests, recognized, accepted, total_ms FROM ai_stats WHERE id = 1";
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return new AiStats();
+        long requests = r.GetInt64(0);
+        return new AiStats { requests = requests, recognized = r.GetInt64(1), accepted = r.GetInt64(2), averageMs = requests > 0 ? Math.Round((double)r.GetInt64(3) / requests, 1) : 0 };
     }
 
     private static string Trim(string s, int max) => s == null ? null : s.Length <= max ? s : s.Substring(0, max);

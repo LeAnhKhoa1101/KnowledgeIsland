@@ -51,7 +51,7 @@ internal static partial class Program
                 case "gradcheck": return GradCheck.Run() ? 0 : 1;
                 case "train": Train(args.Length > 1 ? int.Parse(args[1]) : 14); return 0;
                 case "evaluate": EvaluateSaved(); return 0;
-                case "smoketest": return SmokeTest(args.Length > 1 ? args[1] : "http://localhost:8080", args.Length > 2 ? int.Parse(args[2]) : 40).GetAwaiter().GetResult();
+                case "smoketest": return SmokeTest(args.Length > 1 ? args[1] : "http://localhost:8000", args.Length > 2 ? int.Parse(args[2]) : 40).GetAwaiter().GetResult();
                 default:
                     Console.WriteLine("Usage: download | gradcheck | train [epochs] | evaluate | smoketest [serverUrl] [perClass]");
                     return 2;

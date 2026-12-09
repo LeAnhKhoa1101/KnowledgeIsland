@@ -43,6 +43,7 @@ mono_crash.*
 **/bin/
 **/obj/
 Server/.env
+Server/localdata/
 **/localdata/
 ML/data/
 *.log

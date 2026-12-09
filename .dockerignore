@@ -6,3 +6,5 @@
 **/obj/
 **/localdata/
 Server/.env
+Server/.env.*
+!Server/.env.example
