@@ -187,6 +187,7 @@ namespace KnowledgeIsland
             BuildHome(canvasRect);
             BuildLevelSelect(canvasRect);
             BuildSettings(canvasRect);
+            BuildCloudPanel(canvasRect);
             BuildProfile(canvasRect);
             BuildAchievements(canvasRect);
             BuildPause(canvasRect);
@@ -229,6 +230,8 @@ namespace KnowledgeIsland
         {
             if (shop != null && shop.IsOpen) { shop.Back(); return; }
             if (ShopIntroOpen) { CloseShopIntro(false); return; }
+            if (restoreOverlay.activeSelf) { CloseOverlay(restoreOverlay); return; }
+            if (cloudOverlay.activeSelf) { CloseCloudPanel(); return; }
             if (profileOverlay.activeSelf) { CloseOverlay(profileOverlay); return; }
             if (achievementsOverlay.activeSelf) { CloseOverlay(achievementsOverlay); return; }
             if (settingsOverlay.activeSelf) { CloseSettings(); return; }

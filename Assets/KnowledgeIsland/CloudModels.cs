@@ -15,6 +15,8 @@ namespace KnowledgeIsland
         public long correct;
         public long wrong;
         public long drawings;
+        public long aiMatch;   // museum: accepted guesses that matched the creature the child chose to draw
+        public long aiMiss;
         public List<string> creatures = new List<string>();
         public List<string> badges = new List<string>();
         public int unlockedStages;
@@ -56,6 +58,7 @@ namespace KnowledgeIsland
         public int duplicates;
         public List<string> rejected = new List<string>();
         public string serverTime;
+        public string updatedAt;   // GET /api/progress only
     }
 
     [Serializable]
@@ -136,5 +139,42 @@ namespace KnowledgeIsland
     internal sealed class StringList
     {
         public List<string> items = new List<string>();
+    }
+}
+
+namespace KnowledgeIsland
+{
+    // GET /api/cloud/status and POST /api/cloud/sync (Adafruit IO mirror run by the backend; the game never holds a key).
+    [Serializable]
+    public sealed class AdafruitStatus
+    {
+        public bool enabled;
+        public bool configured;
+        public string state;          // disabled, not_configured, starting, connected, auth_failed, rate_limited, offline
+        public string message;
+        public string group;
+        public bool feedsReady;
+        public string lastPublishUtc;
+        public string lastError;
+        public int pendingValues;
+        public int dataPointsLastMinute;
+        public int dataPointsPerMinuteLimit;
+        public string retryAtUtc;
+        public long published;
+    }
+
+    [Serializable]
+    public sealed class CloudStatusResponse
+    {
+        public string backend;
+        public AdafruitStatus adafruit;
+    }
+
+    [Serializable]
+    public sealed class CloudPushResponse
+    {
+        public bool queued;
+        public string message;
+        public AdafruitStatus adafruit;
     }
 }

@@ -178,6 +178,7 @@ namespace KnowledgeIsland
             cloudChipText.color = cloud.Status == CloudSync.State.Offline || cloud.Status == CloudSync.State.Error ? new Color32(255, 196, 150, 255) : (Color32)LightText;
             if (profileStatus != null) profileStatus.text = cloud.StatusText;
             if (profileOverlay != null && profileOverlay.activeSelf) RefreshProfileButtons();
+            RefreshCloudPanel();
         }
 
         // ================================================================ level select
@@ -254,7 +255,15 @@ namespace KnowledgeIsland
                 SaveSettings();
             });
             motionToggle.gameObject.AddComponent<ButtonFeedback>();
-            UiKit.TextButton("Xong", paper, new Vector2(.32f, .05f), new Vector2(.68f, .18f), CloseSettings);
+            UiKit.TextButton("Xong", paper, new Vector2(.05f, .05f), new Vector2(.33f, .18f), CloseSettings);
+            // Storage & sync (backend + Adafruit IO cloud). The home screen keeps no separate cloud button.
+            var cloudButton = UiKit.TextButton("Lưu trữ và đồng bộ dữ liệu", paper, new Vector2(.36f, .05f), new Vector2(.95f, .18f), () => { CloseSettings(); OpenCloudPanel(); }, ButtonStyle.Blue, 20);
+            var cloudLabel = cloudButton.GetComponentInChildren<Text>().rectTransform;
+            cloudLabel.anchorMin = new Vector2(.17f, cloudLabel.anchorMin.y);
+            var cloudPic = UiKit.Picture("Cloud", "cloud_2", cloudButton.transform, new Vector2(.03f, .14f), new Vector2(.17f, .86f));
+            cloudPic.preserveAspect = true;
+            cloudPic.color = new Color(.85f, .95f, 1f);
+            cloudPic.raycastTarget = false;
             settingsOverlay.SetActive(false);
         }
 
@@ -311,7 +320,7 @@ namespace KnowledgeIsland
             var paper = UiKit.Card("Profile Card", safe, new Vector2(.12f, .02f), new Vector2(.88f, .95f), "Hồ sơ & đồng bộ", out _);
             UiKit.IconButton("icon_close", paper.parent, new Vector2(.9f, .82f), new Vector2(.97f, .96f), () => CloseOverlay(profileOverlay));
             UiKit.Label("Lưu tiến độ lên máy chủ để chơi tiếp trên máy khác. Không cần email; chỉ lưu tên đăng nhập, tên hiển thị và tiến độ chơi. Nên nhờ bố mẹ hoặc thầy cô cùng tạo hồ sơ.", paper, 18, new Vector2(.05f, .82f), new Vector2(.95f, .97f), false, UiKit.InkSoft, TextAnchor.MiddleCenter);
-            Field("Máy chủ", paper, .7f, out serverField, "http://192.168.1.x:8080", false, 120);
+            Field("Máy chủ", paper, .7f, out serverField, "http://192.168.1.x:8000", false, 120);
             Field("Tên đăng nhập", paper, .58f, out userField, "vd: be_an (chữ thường, số, _)", false, 20);
             Field("Mật khẩu", paper, .46f, out passwordField, "ít nhất 6 ký tự", true, 64);
             Field("Tên hiển thị", paper, .34f, out nameField, "khi tạo hồ sơ mới (không bắt buộc)", false, 24);
